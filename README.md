@@ -1,0 +1,106 @@
+# Stillness
+
+A minimal, distraction-free, 100% local Android launcher built with **Kotlin** and **Jetpack Compose** — zero ads, zero subscriptions, zero tracking, and zero external servers.
+
+## Features
+
+### Minimalist Home Screen
+- **Circular clock & battery-arc ring** fixed dead-center (toggleable in Settings)
+- **Minimal monochrome corner icons**: Focus (upper-left), Settings (upper-right), Phone (bottom-left), Camera (bottom-right)
+- **Pure text favorites & expandable folders** with unified typography across Home and the App Drawer
+- **Gestures**: swipe up anywhere to open the App Drawer, swipe down to expand the notification shade, swipe left for **Focus & Detox**, swipe right for **Notification Filter**, double-tap Home to lock the screen
+- **5 Themes & Live Typography**: OLED Black, Charcoal, Warm Paper (light with dark status-bar icons), Soft Slate, High Contrast; Sans Serif / Serif / Monospace; 4 font sizes; Left / Center / Right alignment
+
+### App Drawer & Organization
+- Instant **A–Z text-only app list** powered by `LauncherApps` with automatic **Work Profile** support (`[W]` badge)
+- **Fuzzy search** with auto-open keyboard and optional auto-launch on single match
+- **A–Z fast-scroll index** on the right edge
+- **App renaming**, **Hidden Apps vault**, **custom folders**, and **pin/unpin favorites**
+- Long-press action menu: Open, Pin/Unpin, Rename, Folder, Hide/Unhide, Mindful Rules, Block Now, App Info, Uninstall
+
+### Digital Detox & Focus Tools
+- **Mindful Launch Delay**: breathing countdown ring that transitions into a **pre-launch time commitment picker** (`1 min` / `5 min` / `10 min` / `15 min` / `CLOSE`)
+- **In-App Time Reminders & Daily Limits**: prompts when your committed session or daily limit runs out, with **`TAKE ME OUT`** and **`1 min` / `5 min` / `15 min`** extend options
+- **Tactile App Blocker (`Slide to block`)**: dotted duration slider (`15m` → `30d` digital detox) with haptic drag confirmation and optional strict unlock phrase
+- **Blocking Schedules**: recurring schedules (e.g. Deep Work, Wind Down) with overnight wrap and optional website blocking
+- **Pomodoro Focus Sessions**: quick `25m`, `45m`, `60m`, `90m` sessions that block chosen apps
+- **Exact Screen-Time Dashboard**: computed via `UsageEvents` since midnight (avoids `INTERVAL_DAILY` rolling-bucket overcounting)
+
+### System Integrations
+- **Notification Filter & Quiet Inbox** (`NotificationListenerService`): silences selected apps into a local grouped inbox while letting urgent keywords (OTP, code, call, emergency) through
+- **Monochrome / Grayscale Mode** (`WRITE_SECURE_SETTINGS`): manual global toggle and per-app automatic grayscale when entering distracting apps
+- **Website Blocker** (`VpnService` + Accessibility URL guard): local-only on-device DNS sinkhole that returns `NXDOMAIN` for blocked domains without routing traffic to any external server
+- **Widgets Support** (`AppWidgetHost`): pick, embed, and manage standard Android widgets
+- **Permissions Hub & Local JSON Backup**: live status indicators for every OS permission plus clipboard JSON export/import
+
+## Architecture
+
+```text
+app/src/main/java/com/personal/minimalistlauncher/
+├── MinimalistApp.kt
+├── data/
+│   ├── Models.kt                      # Config, rules, schedules, folders, themes
+│   ├── LauncherStore.kt               # Local JSON persistence & StateFlow + backup
+│   └── AppRepository.kt               # LauncherApps (Work Profile) & exact UsageEvents
+├── service/
+│   ├── LauncherMonitorService.kt      # AccessibilityService: blocker, delays, reminders, URL guard, lock
+│   ├── FilteredNotificationService.kt # NotificationListenerService: quiet inbox filter
+│   ├── WebsiteFilterVpnService.kt     # Local-only DNS sinkhole VPN for domain blocking
+│   ├── GrayscaleController.kt         # System monochrome toggle via WRITE_SECURE_SETTINGS
+│   └── PermissionUtils.kt             # Live permission checks & system settings intents
+└── ui/
+    ├── theme/Theme.kt                 # 5 palettes, typography & light/dark bar icon sync
+    ├── components/Common.kt           # Reusable rows, toggles, pills & dialogs
+    ├── MainActivity.kt                # Home pager, drawer/settings/widgets host, VPN flow
+    ├── HomeScreen.kt                  # Clock ring, corner icons, NestedScroll gestures, favorites
+    ├── AppDrawerSheet.kt              # Fuzzy search, A–Z strip, actions & SlideToBlockDialog
+    ├── InterventionActivity.kt        # Launch delay ring, commit picker, reminder & block screen
+    ├── FocusDashboardScreen.kt        # Screen time, Pomodoro, schedules, grayscale & web blocker
+    ├── NotificationInboxScreen.kt     # Grouped quiet notification inbox & filter picker
+    ├── WidgetsScreen.kt               # AppWidgetHost viewer, picker & remover
+    └── SettingsScreen.kt              # Permissions Hub, themes, fonts, folders & JSON backup
+```
+
+## Build & Install
+
+Requirements: **JDK 17+**, **Android SDK (API 35)**, **Gradle 8.7+**.
+
+```bash
+# Point Gradle to your Android SDK
+echo "sdk.dir=/path/to/Android/Sdk" > local.properties
+
+# Build debug APK
+gradle assembleDebug
+
+# Install to a connected device
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+### Optional One-Time ADB Permissions
+
+Grant system grayscale and usage-stats access directly from a computer:
+
+```bash
+adb shell pm grant com.personal.minimalistlauncher android.permission.WRITE_SECURE_SETTINGS
+adb shell appops set com.personal.minimalistlauncher GET_USAGE_STATS allow
+```
+
+## Permissions Overview
+
+| Permission / Service | Purpose | Required? |
+| :--- | :--- | :--- |
+| `HOME` role (Default Launcher) | Replace the standard app grid | Yes |
+| `QUERY_ALL_PACKAGES` | List & search installed apps (including Work Profile) | Yes |
+| `AccessibilityService` | Outside-launcher blocking, launch delays, session reminders, URL guard, double-tap lock | Recommended |
+| `PACKAGE_USAGE_STATS` | Screen-time dashboard & daily limits | Optional |
+| `NotificationListenerService` | Notification Filter & Quiet Inbox | Optional |
+| `WRITE_SECURE_SETTINGS` | Global & per-app monochrome/grayscale toggle | Optional (ADB) |
+| `VpnService` | Local on-device DNS sinkhole for website blocking | Optional |
+
+## Privacy
+
+All settings, rules, hidden/renamed apps, folders, and filtered notifications stay strictly on-device in local app preferences. The website blocker VPN runs a local DNS sinkhole on-device and forwards non-blocked DNS queries directly over a protected UDP socket — no data is sent to any developer server.
+
+## License
+
+[MIT](LICENSE)
