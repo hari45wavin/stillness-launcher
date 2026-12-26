@@ -87,6 +87,7 @@ fun FocusDashboardScreen(
     var pendingBlockStrict by remember { mutableStateOf(false) }
     var strictUnlockTarget by remember { mutableStateOf<ActiveAppBlock?>(null) }
     var showAddDomain by remember { mutableStateOf(false) }
+    var showVpnDisclaimer by remember { mutableStateOf(false) }
     var showAddSchedule by remember { mutableStateOf(false) }
     var editingScheduleApps by remember { mutableStateOf<BlockSchedule?>(null) }
 
@@ -157,6 +158,37 @@ fun FocusDashboardScreen(
                         "Type exactly: \"${config.strictUnlockPhrase}\"",
                         Toast.LENGTH_LONG,
                     ).show()
+                }
+            },
+        )
+    }
+
+    if (showVpnDisclaimer) {
+        AlertDialog(
+            onDismissRequest = { showVpnDisclaimer = false },
+            containerColor = p.surface,
+            title = { Text("Before enabling Website Blocker", color = p.textPrimary) },
+            text = {
+                Text(
+                    text = "Android only allows one active VPN at a time. Turning on Stillness's local DNS sinkhole will disconnect any existing VPN (e.g. Proton, Mullvad, WireGuard).\n\n" +
+                        "Note on bypasses: the DNS sinkhole only filters plain UDP/53 queries — browser DNS-over-HTTPS (DoH) bypasses it. " +
+                        "The Accessibility URL guard handles supported browsers' address bars separately.\n\n" +
+                        "If you decline or cancel, every other launcher feature keeps working normally.",
+                    color = p.textSecondary,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showVpnDisclaimer = false
+                    onToggleWebsiteBlock(true)
+                }) {
+                    Text("Continue", color = p.textPrimary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showVpnDisclaimer = false }) {
+                    Text("Cancel", color = p.textMuted)
                 }
             },
         )
@@ -432,12 +464,18 @@ fun FocusDashboardScreen(
                 MinimalToggleRow(
                     title = "Block websites",
                     subtitle = if (WebsiteFilterVpnService.isVpnRunning) {
-                        "Local DNS VPN active + browser URL guard"
+                        "Local DNS filter active (UDP/53) + browser URL guard"
                     } else {
-                        "Uses local on-device DNS sinkhole (zero external servers)"
+                        "Local DNS sinkhole (replaces any active VPN; DoH needs URL guard)"
                     },
                     checked = config.websiteBlockEnabled,
-                    onCheckedChange = onToggleWebsiteBlock,
+                    onCheckedChange = { enable ->
+                        if (enable) {
+                            showVpnDisclaimer = true
+                        } else {
+                            onToggleWebsiteBlock(false)
+                        }
+                    },
                 )
                 PillButton("+ Add domain", onClick = { showAddDomain = true })
                 Spacer(Modifier.height(6.dp))
