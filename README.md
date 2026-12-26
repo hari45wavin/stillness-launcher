@@ -75,7 +75,9 @@ Zero ads · Zero subscriptions · Zero tracking · Zero external servers
 ### System Integrations
 - **Notification Filter & Quiet Inbox** (`NotificationListenerService`): silences distracting apps out of your status bar while letting urgent keywords (OTP, code, call, emergency) through
 - **Monochrome / Grayscale Mode** (`WRITE_SECURE_SETTINGS`): global toggle and per-app automatic grayscale when entering distracting apps
-- **Website Blocker** (`VpnService` + Accessibility URL guard): local-only on-device DNS sinkhole that returns `NXDOMAIN` for blocked domains without routing traffic to any external server
+- **Website Blocker** (`VpnService` + Accessibility URL guard — two complementary layers covering *different* gaps):
+  - **Local DNS sinkhole (`VpnService`)**: returns `NXDOMAIN` locally for plain UDP/53 lookups across non-DoH apps/clients (no external telemetry servers). Because Android only allows **one active `VpnService`**, Stillness shows an explicit pre-prompt disclaimer — enabling it displaces any existing VPN, and declining leaves every other launcher feature working normally.
+  - **Accessibility browser URL guard**: catches blocked domains in supported browsers' address bars *even when DNS-over-HTTPS (DoH) is enabled*, though it relies on known view IDs and does not cover WebViews or unmapped browsers.
 - **Widgets Support** (`AppWidgetHost`): pick, embed, and manage standard Android widgets
 - **Permissions Hub & Local JSON Backup**: live status for every OS permission plus clipboard JSON export/import
 
