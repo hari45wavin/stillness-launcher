@@ -1,15 +1,61 @@
+<div align="center">
+
 # Stillness
 
-A minimal, distraction-free, 100% local Android launcher built with **Kotlin** and **Jetpack Compose** — zero ads, zero subscriptions, zero tracking, and zero external servers.
+**A minimal, distraction-free, 100% local Android launcher built with Kotlin & Jetpack Compose.**
+
+Zero ads · Zero subscriptions · Zero tracking · Zero external servers
+
+[![Android CI](https://github.com/hari45wavin/stillness-launcher/actions/workflows/android.yml/badge.svg)](https://github.com/hari45wavin/stillness-launcher/actions/workflows/android.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-white.svg)](LICENSE)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.0.20-7F52FF.svg)](https://kotlinlang.org)
+[![API](https://img.shields.io/badge/API-26%2B-3DDC84.svg)](https://developer.android.com/about/versions/oreo)
+[![Release](https://img.shields.io/github/v/release/hari45wavin/stillness-launcher?color=black)](https://github.com/hari45wavin/stillness-launcher/releases)
+
+<br/>
+
+<img src="docs/screenshots/hero_banner.png" alt="Stillness Launcher Showcase" width="100%" />
+
+<br/>
+
+[Download APK](https://github.com/hari45wavin/stillness-launcher/releases/latest) · [Features](#features) · [Screenshots](#screenshots) · [Build & Install](#build--install) · [Contributing](CONTRIBUTING.md)
+
+</div>
+
+---
+
+## Screenshots
+
+### Core Launcher & App Organization
+
+| Home Screen | App Drawer (A–Z) | Long-Press Actions | Notification Filter |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/home.png" width="210" alt="Minimalist Home Screen" /> | <img src="docs/screenshots/drawer.png" width="210" alt="A-Z App Drawer" /> | <img src="docs/screenshots/app_actions.png" width="210" alt="App Action Menu" /> | <img src="docs/screenshots/notifications.png" width="210" alt="Quiet Notification Filter" /> |
+
+### Digital Detox & Mindful Interventions
+
+| Launch Delay Ring | Pre-Launch Time Picker | Slide to Block (15m–30d) | Focus & Detox Dashboard |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/launch_delay.png" width="210" alt="Mindful Launch Delay" /> | <img src="docs/screenshots/commit_picker.png" width="210" alt="Pre-Launch Time Commitment Picker" /> | <img src="docs/screenshots/slide_to_block.png" width="210" alt="Slide to Block Slider" /> | <img src="docs/screenshots/focus_dashboard.png" width="210" alt="Focus and Screen Time Dashboard" /> |
+
+### Themes & Permissions Hub
+
+| Blocked Confirmation | Settings (OLED Black) | Settings (Warm Paper Light) |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/blocked.png" width="210" alt="Blocked Confirmation" /> | <img src="docs/screenshots/settings_dark.png" width="210" alt="OLED Black Settings" /> | <img src="docs/screenshots/settings_warm_paper.png" width="210" alt="Warm Paper Light Theme" /> |
+
+*(All screenshots are cropped directly from a real Android 16 device.)*
+
+---
 
 ## Features
 
 ### Minimalist Home Screen
-- **Circular clock & battery-arc ring** fixed dead-center (toggleable in Settings)
+- **Centered circular clock & battery-arc ring** (toggleable in Settings)
 - **Minimal monochrome corner icons**: Focus (upper-left), Settings (upper-right), Phone (bottom-left), Camera (bottom-right)
-- **Pure text favorites & expandable folders** with unified typography across Home and the App Drawer
-- **Gestures**: swipe up anywhere to open the App Drawer, swipe down to expand the notification shade, swipe left for **Focus & Detox**, swipe right for **Notification Filter**, double-tap Home to lock the screen
-- **5 Themes & Live Typography**: OLED Black, Charcoal, Warm Paper (light with dark status-bar icons), Soft Slate, High Contrast; Sans Serif / Serif / Monospace; 4 font sizes; Left / Center / Right alignment
+- **Pure text favorites & expandable folders** with identical typography on Home and the App Drawer
+- **Natural gestures**: swipe up anywhere to open the App Drawer (`NestedScrollConnection`), swipe down for the notification shade, swipe left for **Focus & Detox**, swipe right for **Notification Filter**, double-tap Home to lock the screen
+- **5 Themes & Live Typography**: OLED Black, Charcoal, Warm Paper (light mode with dark status/nav bar icons), Soft Slate, High Contrast · Sans Serif / Serif / Monospace · 4 font sizes · Left / Center / Right alignment
 
 ### App Drawer & Organization
 - Instant **A–Z text-only app list** powered by `LauncherApps` with automatic **Work Profile** support (`[W]` badge)
@@ -20,18 +66,20 @@ A minimal, distraction-free, 100% local Android launcher built with **Kotlin** a
 
 ### Digital Detox & Focus Tools
 - **Mindful Launch Delay**: breathing countdown ring that transitions into a **pre-launch time commitment picker** (`1 min` / `5 min` / `10 min` / `15 min` / `CLOSE`)
-- **In-App Time Reminders & Daily Limits**: prompts when your committed session or daily limit runs out, with **`TAKE ME OUT`** and **`1 min` / `5 min` / `15 min`** extend options
+- **In-App Time Reminders & Daily Limits**: prompts when your chosen time or daily limit runs out, with **`TAKE ME OUT`** and **`1 min` / `5 min` / `15 min`** extend options
 - **Tactile App Blocker (`Slide to block`)**: dotted duration slider (`15m` → `30d` digital detox) with haptic drag confirmation and optional strict unlock phrase
 - **Blocking Schedules**: recurring schedules (e.g. Deep Work, Wind Down) with overnight wrap and optional website blocking
-- **Pomodoro Focus Sessions**: quick `25m`, `45m`, `60m`, `90m` sessions that block chosen apps
+- **Pomodoro Focus Sessions**: quick `25m`, `45m`, `60m`, `90m` focus timers that block chosen apps
 - **Exact Screen-Time Dashboard**: computed via `UsageEvents` since midnight (avoids `INTERVAL_DAILY` rolling-bucket overcounting)
 
 ### System Integrations
-- **Notification Filter & Quiet Inbox** (`NotificationListenerService`): silences selected apps into a local grouped inbox while letting urgent keywords (OTP, code, call, emergency) through
-- **Monochrome / Grayscale Mode** (`WRITE_SECURE_SETTINGS`): manual global toggle and per-app automatic grayscale when entering distracting apps
+- **Notification Filter & Quiet Inbox** (`NotificationListenerService`): silences distracting apps out of your status bar while letting urgent keywords (OTP, code, call, emergency) through
+- **Monochrome / Grayscale Mode** (`WRITE_SECURE_SETTINGS`): global toggle and per-app automatic grayscale when entering distracting apps
 - **Website Blocker** (`VpnService` + Accessibility URL guard): local-only on-device DNS sinkhole that returns `NXDOMAIN` for blocked domains without routing traffic to any external server
 - **Widgets Support** (`AppWidgetHost`): pick, embed, and manage standard Android widgets
-- **Permissions Hub & Local JSON Backup**: live status indicators for every OS permission plus clipboard JSON export/import
+- **Permissions Hub & Local JSON Backup**: live status for every OS permission plus clipboard JSON export/import
+
+---
 
 ## Architecture
 
@@ -40,7 +88,7 @@ app/src/main/java/com/personal/minimalistlauncher/
 ├── MinimalistApp.kt
 ├── data/
 │   ├── Models.kt                      # Config, rules, schedules, folders, themes
-│   ├── LauncherStore.kt               # Local JSON persistence & StateFlow + backup
+│   ├── LauncherStore.kt               # Local JSON persistence, StateFlow, backup export/import
 │   └── AppRepository.kt               # LauncherApps (Work Profile) & exact UsageEvents
 ├── service/
 │   ├── LauncherMonitorService.kt      # AccessibilityService: blocker, delays, reminders, URL guard, lock
@@ -61,18 +109,21 @@ app/src/main/java/com/personal/minimalistlauncher/
     └── SettingsScreen.kt              # Permissions Hub, themes, fonts, folders & JSON backup
 ```
 
+---
+
 ## Build & Install
 
+### Option 1: Install Prebuilt APK
+Download the latest APK from **[GitHub Releases](https://github.com/hari45wavin/stillness-launcher/releases/latest)** (also works cleanly with **Obtainium**).
+
+### Option 2: Build from Source
 Requirements: **JDK 17+**, **Android SDK (API 35)**, **Gradle 8.7+**.
 
 ```bash
-# Point Gradle to your Android SDK
+git clone https://github.com/hari45wavin/stillness-launcher.git
+cd stillness-launcher
 echo "sdk.dir=/path/to/Android/Sdk" > local.properties
-
-# Build debug APK
 gradle assembleDebug
-
-# Install to a connected device
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
@@ -84,6 +135,8 @@ Grant system grayscale and usage-stats access directly from a computer:
 adb shell pm grant com.personal.minimalistlauncher android.permission.WRITE_SECURE_SETTINGS
 adb shell appops set com.personal.minimalistlauncher GET_USAGE_STATS allow
 ```
+
+---
 
 ## Permissions Overview
 
@@ -100,6 +153,10 @@ adb shell appops set com.personal.minimalistlauncher GET_USAGE_STATS allow
 ## Privacy
 
 All settings, rules, hidden/renamed apps, folders, and filtered notifications stay strictly on-device in local app preferences. The website blocker VPN runs a local DNS sinkhole on-device and forwards non-blocked DNS queries directly over a protected UDP socket — no data is sent to any developer server.
+
+## Contributing
+
+Contributions are very welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, conventions, and good first issues.
 
 ## License
 
