@@ -287,7 +287,7 @@ private fun LauncherRoot(
 
     HorizontalPager(
         state = pagerState,
-        beyondViewportPageCount = 1,
+        beyondViewportPageCount = 0,
         modifier = Modifier.fillMaxSize(),
     ) { page ->
         val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
@@ -359,7 +359,7 @@ private fun LauncherRoot(
                 onLaunchApp = launchWithRules,
                 onClose = { scope.launch { pagerState.animateScrollToPage(1) } },
                 onAppLongPress = { actionApp = it },
-                isActive = pagerState.currentPage == 2 && !showFocus && !showSettings && !showWidgets,
+                isActive = pagerState.currentPage == 2 && !pagerState.isScrollInProgress && !showFocus && !showSettings && !showWidgets,
             )
         }
         }
