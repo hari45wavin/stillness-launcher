@@ -44,6 +44,7 @@ import com.personal.minimalistlauncher.data.AppUsageStat
 import com.personal.minimalistlauncher.service.GrayscaleController
 import com.personal.minimalistlauncher.service.LauncherMonitorService
 import com.personal.minimalistlauncher.service.PermissionUtils
+import com.personal.minimalistlauncher.service.UsageGuardService
 import com.personal.minimalistlauncher.service.WebsiteFilterVpnService
 import com.personal.minimalistlauncher.ui.theme.StillnessTheme
 import kotlinx.coroutines.delay
@@ -118,7 +119,13 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         runCatching { appWidgetHost.startListening() }
-        MinimalistApp.instance.appRepository.refreshSync()
+        // Keep UPI-safe UsageStats guard running when enabled and Accessibility is off.
+        val cfg = MinimalistApp.instance.store.config.value
+        if (cfg.usageGuardEnabled && PermissionUtils.hasUsageStats(this) &&
+            !PermissionUtils.isAccessibilityEnabled(this)
+        ) {
+            UsageGuardService.start(this)
+        }
     }
 
     override fun onStop() {
@@ -182,11 +189,13 @@ class MainActivity : ComponentActivity() {
                     onAddWidget = { startAddWidgetFlow() },
                     onRemoveWidget = { removeWidget(it) },
                     onDoubleTapLock = {
-                        val locked = LauncherMonitorService.instance?.lockScreenNow() == true
+                        // Prefer Device Admin lock (UPI-safe, no Accessibility needed), falling back to Accessibility.
+                        val locked = PermissionUtils.lockScreenViaAdmin(this) ||
+                            LauncherMonitorService.instance?.lockScreenNow() == true
                         if (!locked) {
                             Toast.makeText(
                                 this,
-                                "Enable Stillness Focus Guard in Accessibility to double-tap lock",
+                                "Enable Double-tap Lock (Device Admin) in Settings → Permissions Hub",
                                 Toast.LENGTH_SHORT,
                             ).show()
                         }
@@ -232,8 +241,9 @@ private fun LauncherRoot(
     LaunchedEffect(config.renamedApps) {
         while (true) {
             if (PermissionUtils.hasUsageStats(context)) {
-                totalScreenTimeMs = app.appRepository.getTodayTotalScreenTimeMs()
-                topUsage = app.appRepository.getTopUsageToday(8, config.renamedApps)
+                val snap = app.appRepository.refreshUsageSnapshot(config.renamedApps)
+                totalScreenTimeMs = snap.totalMs
+                topUsage = snap.topUsage
             }
             delay(30_000L)
         }
@@ -287,21 +297,22 @@ private fun LauncherRoot(
 
     HorizontalPager(
         state = pagerState,
-        beyondViewportPageCount = 0,
+        beyondViewportPageCount = 1,
         modifier = Modifier.fillMaxSize(),
     ) { page ->
-        val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
-            .absoluteValue
-            .coerceIn(0f, 1f)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
+                    // Read pager offset strictly inside graphicsLayer so swipes update on GPU
+                    // without recomposing the entire page on every frame.
+                    val signedOffset = (page - pagerState.currentPage) - pagerState.currentPageOffsetFraction
+                    val pageOffset = signedOffset.absoluteValue.coerceIn(0f, 1f)
                     val scale = 0.94f + (1f - pageOffset) * 0.06f
                     scaleX = scale
                     scaleY = scale
                     alpha = 0.45f + (1f - pageOffset) * 0.55f
-                    translationX = size.width * 0.08f * ((page - pagerState.currentPage) - pagerState.currentPageOffsetFraction)
+                    translationX = size.width * 0.08f * signedOffset
                 },
         ) {
             when (page) {

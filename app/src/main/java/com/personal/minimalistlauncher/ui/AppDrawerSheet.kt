@@ -91,9 +91,10 @@ fun AppDrawerSheet(
 
     LaunchedEffect(isActive, config.autoOpenKeyboardInDrawer) {
         if (isActive && config.autoOpenKeyboardInDrawer) {
+            kotlinx.coroutines.delay(180L)
             runCatching { focusRequester.requestFocus() }
         } else if (!isActive) {
-            focusManager.clearFocus()
+            focusManager.clearFocus(force = true)
             keyboardController?.hide()
         }
     }

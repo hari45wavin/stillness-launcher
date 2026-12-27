@@ -10,10 +10,13 @@ import android.os.UserManager
 import android.provider.AlarmClock
 import android.provider.MediaStore
 import android.provider.Settings
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Calendar
 
@@ -21,6 +24,13 @@ data class AppUsageStat(
     val packageName: String,
     val label: String,
     val durationMs: Long,
+)
+
+data class UsageSnapshot(
+    val totalMs: Long = 0L,
+    val byPackage: Map<String, Long> = emptyMap(),
+    val topUsage: List<AppUsageStat> = emptyList(),
+    val updatedAtMs: Long = 0L,
 )
 
 class AppRepository(private val context: Context) {
@@ -34,18 +44,22 @@ class AppRepository(private val context: Context) {
 
     private val ownPackage = context.packageName
     private val myUserHandle = Process.myUserHandle()
+    private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile
+    private var cachedUsage = UsageSnapshot()
 
     private val callback = object : LauncherApps.Callback() {
         override fun onPackageRemoved(packageName: String?, user: android.os.UserHandle?) {
-            refreshSync()
+            repoScope.launch { refreshSync() }
         }
 
         override fun onPackageAdded(packageName: String?, user: android.os.UserHandle?) {
-            refreshSync()
+            repoScope.launch { refreshSync() }
         }
 
         override fun onPackageChanged(packageName: String?, user: android.os.UserHandle?) {
-            refreshSync()
+            repoScope.launch { refreshSync() }
         }
 
         override fun onPackagesAvailable(
@@ -53,7 +67,7 @@ class AppRepository(private val context: Context) {
             user: android.os.UserHandle?,
             replacing: Boolean,
         ) {
-            refreshSync()
+            repoScope.launch { refreshSync() }
         }
 
         override fun onPackagesUnavailable(
@@ -61,13 +75,14 @@ class AppRepository(private val context: Context) {
             user: android.os.UserHandle?,
             replacing: Boolean,
         ) {
-            refreshSync()
+            repoScope.launch { refreshSync() }
         }
     }
 
     init {
         runCatching { launcherApps.registerCallback(callback) }
-        refreshSync()
+        // Populate asynchronously so Application.onCreate() never blocks cold start.
+        repoScope.launch { refreshSync() }
     }
 
     suspend fun refresh() = withContext(Dispatchers.IO) {
@@ -237,22 +252,48 @@ class AppRepository(private val context: Context) {
         return totals.filterValues { it >= 1_000L }
     }
 
-    fun getTodayTotalScreenTimeMs(): Long = getTodayUsageByPackage().values.sum()
+    fun getTodayUsageCached(): Map<String, Long> = cachedUsage.byPackage
+
+    /**
+     * Runs a single UsageEvents scan on Dispatchers.IO and caches total + top apps
+     * so UI ticks and background guards never double-scan or block the main thread.
+     */
+    suspend fun refreshUsageSnapshot(
+        renamedApps: Map<String, String> = emptyMap(),
+        limit: Int = 8,
+        force: Boolean = false,
+    ): UsageSnapshot = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        if (!force && cachedUsage.updatedAtMs > 0L && now - cachedUsage.updatedAtMs < 25_000L) {
+            return@withContext cachedUsage
+        }
+        val byPkg = getTodayUsageByPackage()
+        val top = byPkg.entries
+            .sortedByDescending { it.value }
+            .take(limit)
+            .map { (pkg, ms) ->
+                AppUsageStat(
+                    packageName = pkg,
+                    label = getAppLabel(pkg, renamedApps),
+                    durationMs = ms,
+                )
+            }
+        val snap = UsageSnapshot(
+            totalMs = byPkg.values.sum(),
+            byPackage = byPkg,
+            topUsage = top,
+            updatedAtMs = now,
+        )
+        cachedUsage = snap
+        snap
+    }
+
+    fun getTodayTotalScreenTimeMs(): Long = cachedUsage.totalMs
 
     fun getTopUsageToday(
         limit: Int = 8,
         renamedApps: Map<String, String> = emptyMap(),
-    ): List<AppUsageStat> = getTodayUsageByPackage()
-        .entries
-        .sortedByDescending { it.value }
-        .take(limit)
-        .map { (pkg, ms) ->
-            AppUsageStat(
-                packageName = pkg,
-                label = getAppLabel(pkg, renamedApps),
-                durationMs = ms,
-            )
-        }
+    ): List<AppUsageStat> = cachedUsage.topUsage.take(limit)
 
     fun formatDuration(ms: Long): String {
         val totalMinutes = (ms / 60_000L).toInt()

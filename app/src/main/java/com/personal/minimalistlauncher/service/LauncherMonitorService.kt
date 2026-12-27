@@ -169,10 +169,10 @@ class LauncherMonitorService : AccessibilityService() {
         // Skip intervention if user just passed a mindful delay or extended a session
         if (app.store.isTemporarilyAllowed(pkg, now)) return
 
-        // 2. Check daily usage limit
+        // 2. Check daily usage limit (reads cached snapshot — zero main-thread blocking)
         val rule = config.appRules[pkg]
         if (rule != null && rule.dailyLimitMinutes > 0 && PermissionUtils.hasUsageStats(this)) {
-            val usedMs = app.appRepository.getTodayUsageByPackage()[pkg] ?: 0L
+            val usedMs = app.appRepository.getTodayUsageCached()[pkg] ?: 0L
             if (usedMs >= rule.dailyLimitMinutes * 60_000L && now - lastInterventionMs > 1200L) {
                 lastInterventionMs = now
                 InterventionActivity.showReminder(
