@@ -164,6 +164,7 @@ data class LauncherConfig(
     val cameraPackage: String = "",
 
     // Digital Detox & Blocking
+    val usageGuardEnabled: Boolean = true, // UPI/bank-safe UsageStats guard (no Accessibility required)
     val appRules: Map<String, AppRule> = emptyMap(),
     val activeBlocks: Map<String, ActiveAppBlock> = emptyMap(),
     val schedules: List<BlockSchedule> = emptyList(),

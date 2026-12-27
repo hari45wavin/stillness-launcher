@@ -1,6 +1,7 @@
 package com.personal.minimalistlauncher.service
 
 import android.app.AppOpsManager
+import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -60,6 +61,36 @@ object PermissionUtils {
             PackageManager.PERMISSION_GRANTED
 
     fun isVpnPrepared(context: Context): Boolean = VpnService.prepare(context) == null
+
+    fun isDeviceAdminEnabled(context: Context): Boolean {
+        val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+            ?: return false
+        val component = ComponentName(context, StillnessDeviceAdminReceiver::class.java)
+        return dpm.isAdminActive(component)
+    }
+
+    fun lockScreenViaAdmin(context: Context): Boolean {
+        if (!isDeviceAdminEnabled(context)) return false
+        val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+            ?: return false
+        return runCatching {
+            dpm.lockNow()
+            true
+        }.getOrDefault(false)
+    }
+
+    fun openDeviceAdminSettings(context: Context) {
+        val component = ComponentName(context, StillnessDeviceAdminReceiver::class.java)
+        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+            putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, component)
+            putExtra(
+                DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                "Allows double-tap Home to lock the screen without enabling Accessibility (keeps UPI & banking apps working).",
+            )
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }
+    }
 
     fun openHomeSettings(context: Context) {
         val intent = Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

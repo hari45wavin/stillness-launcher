@@ -171,16 +171,38 @@ fun SettingsScreen(
                     onClick = { PermissionUtils.openHomeSettings(context) },
                 )
                 MinimalRow(
-                    title = "Focus Guard (Accessibility)",
-                    subtitle = "Launch delays, blocking, session reminders, URL guard, double-tap lock",
-                    trailingText = if (PermissionUtils.isAccessibilityEnabled(context)) "ON" else "SETUP",
-                    onClick = { PermissionUtils.openAccessibilitySettings(context) },
+                    title = "UPI-Safe Focus Guard (Usage Access)",
+                    subtitle = "Blocking, delays, reminders & per-app grayscale — NO Accessibility, keeps UPI/banks working",
+                    trailingText = when {
+                        !PermissionUtils.hasUsageStats(context) -> "SETUP"
+                        config.usageGuardEnabled -> "ON"
+                        else -> "OFF"
+                    },
+                    onClick = {
+                        if (!PermissionUtils.hasUsageStats(context)) {
+                            PermissionUtils.openUsageAccessSettings(context)
+                        } else {
+                            val next = !config.usageGuardEnabled
+                            onUpdateConfig { it.copy(usageGuardEnabled = next) }
+                            if (next) {
+                                com.personal.minimalistlauncher.service.UsageGuardService.start(context)
+                            } else {
+                                com.personal.minimalistlauncher.service.UsageGuardService.stop(context)
+                            }
+                        }
+                    },
                 )
                 MinimalRow(
-                    title = "Usage Access",
-                    subtitle = "Today's screen time & daily app limits",
-                    trailingText = if (PermissionUtils.hasUsageStats(context)) "ON" else "SETUP",
-                    onClick = { PermissionUtils.openUsageAccessSettings(context) },
+                    title = "Double-tap Lock (Device Admin)",
+                    subtitle = "Locks screen on double-tap without Accessibility (UPI/bank safe)",
+                    trailingText = if (PermissionUtils.isDeviceAdminEnabled(context)) "ON" else "SETUP",
+                    onClick = { PermissionUtils.openDeviceAdminSettings(context) },
+                )
+                MinimalRow(
+                    title = "Accessibility Guard (Optional)",
+                    subtitle = "Only needed for browser URL guard — some UPI & bank apps block Accessibility",
+                    trailingText = if (PermissionUtils.isAccessibilityEnabled(context)) "ON" else "OPTIONAL",
+                    onClick = { PermissionUtils.openAccessibilitySettings(context) },
                 )
                 MinimalRow(
                     title = "Notification Filter Access",

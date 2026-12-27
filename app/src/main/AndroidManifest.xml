@@ -39,6 +39,7 @@
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"
+            android:excludeFromRecents="true"
             android:launchMode="singleTask"
             android:clearTaskOnLaunch="true"
             android:stateNotNeeded="true"
@@ -98,6 +99,29 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Local DNS filtering for user-configured website blocking" />
         </service>
+
+        <!-- UPI- and Banking-Safe Focus Guard (UsageStats polling; NO AccessibilityService) -->
+        <service
+            android:name=".service.UsageGuardService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Monitors foreground app via UsageStatsManager for user-configured app limits and blocking" />
+        </service>
+
+        <!-- Optional Device Admin for double-tap-to-lock without Accessibility -->
+        <receiver
+            android:name=".service.StillnessDeviceAdminReceiver"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
 
     </application>
 

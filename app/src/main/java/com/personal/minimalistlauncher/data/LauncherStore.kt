@@ -208,6 +208,7 @@ class LauncherStore(context: Context) {
             }
         })
 
+        put("usageGuardEnabled", c.usageGuardEnabled)
         put("appRules", JSONObject().apply {
             c.appRules.forEach { (pkg, rule) ->
                 put(pkg, JSONObject().apply {
@@ -395,6 +396,7 @@ class LauncherStore(context: Context) {
             folders = folders,
             phonePackage = o.optString("phonePackage", ""),
             cameraPackage = o.optString("cameraPackage", ""),
+            usageGuardEnabled = o.optBoolean("usageGuardEnabled", true),
             appRules = rules,
             activeBlocks = blocks,
             schedules = schedules,
