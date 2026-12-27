@@ -15,14 +15,24 @@ object GrayscaleController {
             Settings.Secure.getInt(context.contentResolver, DALTONIZER, -1) == MONOCHROME_MODE
     }.getOrDefault(false)
 
+    @Synchronized
     fun setEnabled(context: Context, enabled: Boolean): Boolean {
         if (!isSupported(context)) return false
         return runCatching {
+            val cr = context.contentResolver
+            val currentlyEnabled = Settings.Secure.getInt(cr, DALTONIZER_ENABLED, 0) == 1
+            val currentMode = Settings.Secure.getInt(cr, DALTONIZER, -1)
+
             if (enabled) {
-                Settings.Secure.putInt(context.contentResolver, DALTONIZER, MONOCHROME_MODE)
-                Settings.Secure.putInt(context.contentResolver, DALTONIZER_ENABLED, 1)
-            } else {
-                Settings.Secure.putInt(context.contentResolver, DALTONIZER_ENABLED, 0)
+                // Only write values that actually changed to avoid triggering redundant display transitions.
+                if (currentMode != MONOCHROME_MODE) {
+                    Settings.Secure.putInt(cr, DALTONIZER, MONOCHROME_MODE)
+                }
+                if (!currentlyEnabled) {
+                    Settings.Secure.putInt(cr, DALTONIZER_ENABLED, 1)
+                }
+            } else if (currentlyEnabled) {
+                Settings.Secure.putInt(cr, DALTONIZER_ENABLED, 0)
             }
             true
         }.getOrDefault(false)

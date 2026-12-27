@@ -1,10 +1,12 @@
 package com.personal.minimalistlauncher.service
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.inputmethod.InputMethodManager
 import com.personal.minimalistlauncher.MinimalistApp
 import com.personal.minimalistlauncher.ui.InterventionActivity
 
@@ -14,8 +16,22 @@ class LauncherMonitorService : AccessibilityService() {
     private var sessionStartMs: Long = 0L
     private var lastReminderCheckMs: Long = 0L
     private var lastGrayscaleApplied: Boolean? = null
+    private var pendingGrayscaleTarget: Boolean? = null
     private var lastUrlCheckMs: Long = 0L
     private var lastInterventionMs: Long = 0L
+    private var cachedImePackages: Set<String> = emptySet()
+    private var lastImeRefreshMs: Long = 0L
+
+    private val applyGrayscaleRunnable = Runnable {
+        val target = pendingGrayscaleTarget ?: return@Runnable
+        pendingGrayscaleTarget = null
+        if (!GrayscaleController.isSupported(this)) return@Runnable
+        val realState = GrayscaleController.isEnabled(this)
+        if (realState != target) {
+            GrayscaleController.setEnabled(this, target)
+        }
+        lastGrayscaleApplied = target
+    }
 
     private val sessionTick = object : Runnable {
         override fun run() {
@@ -24,6 +40,18 @@ class LauncherMonitorService : AccessibilityService() {
             handler.postDelayed(this, delayMs)
         }
     }
+
+    private val transientSystemPackages = setOf(
+        "com.android.systemui",
+        "android",
+        "com.android.permissioncontroller",
+        "com.google.android.permissioncontroller",
+        "com.google.android.packageinstaller",
+        "com.android.intentresolver",
+        "com.nothing.applocker",
+        "com.google.android.gms",
+        "com.android.settings.intelligence",
+    )
 
     private val browserUrlBarIds = listOf(
         "com.android.chrome:id/url_bar",
@@ -38,25 +66,60 @@ class LauncherMonitorService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        lastGrayscaleApplied = GrayscaleController.isEnabled(this)
+        refreshImePackages()
         handler.postDelayed(sessionTick, 15_000L)
     }
 
     override fun onDestroy() {
         handler.removeCallbacks(sessionTick)
+        handler.removeCallbacks(applyGrayscaleRunnable)
         instance = null
         super.onDestroy()
     }
 
     override fun onInterrupt() = Unit
 
+    private fun refreshImePackages() {
+        val now = System.currentTimeMillis()
+        if (now - lastImeRefreshMs < 60_000L && cachedImePackages.isNotEmpty()) return
+        lastImeRefreshMs = now
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        cachedImePackages = runCatching {
+            imm?.enabledInputMethodList?.map { it.packageName }?.toSet().orEmpty()
+        }.getOrDefault(emptySet())
+    }
+
+    private fun scheduleGrayscale(wantsGrayscale: Boolean) {
+        if (!GrayscaleController.isSupported(this)) return
+        if (pendingGrayscaleTarget == wantsGrayscale) return
+        if (pendingGrayscaleTarget == null && lastGrayscaleApplied == wantsGrayscale) return
+        handler.removeCallbacks(applyGrayscaleRunnable)
+        pendingGrayscaleTarget = wantsGrayscale
+        // Debounce 350ms so transient app/window transitions never flicker or loop grayscale.
+        handler.postDelayed(applyGrayscaleRunnable, 350L)
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event ?: return
         val pkg = event.packageName?.toString() ?: return
-        if (pkg == packageName || pkg == "com.android.systemui" || pkg == "android") return
+        if (pkg in transientSystemPackages) return
+
+        refreshImePackages()
+        // Ignore soft keyboards (e.g. Gboard) so opening a search bar never flaps grayscale off & on.
+        if (pkg in cachedImePackages) return
 
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            handleForegroundChange(pkg)
+            if (pkg == packageName) {
+                // Returned to Stillness itself: restore manual grayscale preference cleanly.
+                currentForegroundPkg = packageName
+                val manual = MinimalistApp.instance.store.config.value.grayscaleManualEnabled
+                scheduleGrayscale(manual)
+                return
+            }
+            handleForegroundChange(pkg, event.isFullScreen)
         } else if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+            if (pkg == packageName) return
             val now = System.currentTimeMillis()
             if (now - lastUrlCheckMs > 1200L) {
                 lastUrlCheckMs = now
@@ -65,9 +128,15 @@ class LauncherMonitorService : AccessibilityService() {
         }
     }
 
-    private fun handleForegroundChange(pkg: String) {
+    private fun handleForegroundChange(pkg: String, isFullScreen: Boolean) {
         val app = MinimalistApp.instance
         val config = app.store.config.value
+
+        // Ignore small floating dialogs/popups/toasts that don't represent an app switch.
+        val isLaunchableApp = runCatching {
+            packageManager.getLaunchIntentForPackage(pkg) != null
+        }.getOrDefault(false)
+        if (!isFullScreen && !isLaunchableApp) return
 
         if (pkg != currentForegroundPkg) {
             currentForegroundPkg = pkg
@@ -75,13 +144,10 @@ class LauncherMonitorService : AccessibilityService() {
             lastReminderCheckMs = sessionStartMs
         }
 
-        // Apply per-app or manual grayscale
+        // Apply debounced per-app or manual grayscale (only on real full-screen app transitions).
         val wantsGrayscale = config.grayscaleManualEnabled ||
             (config.appRules[pkg]?.grayscaleEnabled == true)
-        if (GrayscaleController.isSupported(this) && lastGrayscaleApplied != wantsGrayscale) {
-            GrayscaleController.setEnabled(this, wantsGrayscale)
-            lastGrayscaleApplied = wantsGrayscale
-        }
+        scheduleGrayscale(wantsGrayscale)
 
         // 1. Check active block / schedule / Pomodoro
         val now = System.currentTimeMillis()
