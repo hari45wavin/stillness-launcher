@@ -14,10 +14,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -30,6 +35,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.absoluteValue
 import com.personal.minimalistlauncher.MinimalistApp
 import com.personal.minimalistlauncher.data.ActiveAppBlock
 import com.personal.minimalistlauncher.data.AppEntry
@@ -278,8 +285,26 @@ private fun LauncherRoot(
         }
     }
 
-    HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-        when (page) {
+    HorizontalPager(
+        state = pagerState,
+        beyondViewportPageCount = 1,
+        modifier = Modifier.fillMaxSize(),
+    ) { page ->
+        val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
+            .absoluteValue
+            .coerceIn(0f, 1f)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val scale = 0.94f + (1f - pageOffset) * 0.06f
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = 0.45f + (1f - pageOffset) * 0.55f
+                    translationX = size.width * 0.08f * ((page - pagerState.currentPage) - pagerState.currentPageOffsetFraction)
+                },
+        ) {
+            when (page) {
             0 -> NotificationInboxScreen(
                 config = config,
                 apps = apps,
@@ -337,12 +362,19 @@ private fun LauncherRoot(
                 isActive = pagerState.currentPage == 2 && !showFocus && !showSettings && !showWidgets,
             )
         }
+        }
     }
 
     AnimatedVisibility(
         visible = showFocus,
-        enter = fadeIn(),
-        exit = fadeOut(),
+        enter = slideInHorizontally(
+            initialOffsetX = { -it / 3 },
+            animationSpec = tween(240, easing = FastOutSlowInEasing),
+        ) + fadeIn(tween(220)),
+        exit = slideOutHorizontally(
+            targetOffsetX = { -it / 3 },
+            animationSpec = tween(200, easing = FastOutSlowInEasing),
+        ) + fadeOut(tween(180)),
     ) {
         FocusDashboardScreen(
             config = config,
@@ -427,8 +459,14 @@ private fun LauncherRoot(
 
     AnimatedVisibility(
         visible = showSettings,
-        enter = fadeIn(),
-        exit = fadeOut(),
+        enter = slideInHorizontally(
+            initialOffsetX = { it / 3 },
+            animationSpec = tween(240, easing = FastOutSlowInEasing),
+        ) + fadeIn(tween(220)),
+        exit = slideOutHorizontally(
+            targetOffsetX = { it / 3 },
+            animationSpec = tween(200, easing = FastOutSlowInEasing),
+        ) + fadeOut(tween(180)),
     ) {
         SettingsScreen(
             config = config,
@@ -443,8 +481,14 @@ private fun LauncherRoot(
 
     AnimatedVisibility(
         visible = showWidgets,
-        enter = fadeIn(),
-        exit = fadeOut(),
+        enter = slideInVertically(
+            initialOffsetY = { it / 4 },
+            animationSpec = tween(240, easing = FastOutSlowInEasing),
+        ) + fadeIn(tween(220)),
+        exit = slideOutVertically(
+            targetOffsetY = { it / 4 },
+            animationSpec = tween(200, easing = FastOutSlowInEasing),
+        ) + fadeOut(tween(180)),
     ) {
         WidgetsScreen(
             widgetIds = config.widgetIds,

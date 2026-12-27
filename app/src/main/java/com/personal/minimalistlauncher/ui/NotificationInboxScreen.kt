@@ -173,6 +173,7 @@ fun NotificationInboxScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .animateItem()
                             .clickable { onOpenAppPackage(n.packageName) }
                             .padding(vertical = 12.dp),
                     ) {

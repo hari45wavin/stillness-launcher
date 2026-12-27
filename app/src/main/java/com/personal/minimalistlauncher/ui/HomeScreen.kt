@@ -3,6 +3,14 @@ package com.personal.minimalistlauncher.ui
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -250,7 +258,12 @@ fun HomeScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (config.showClockRing) {
-                    val batteryFraction = if (batteryPct >= 0) (batteryPct / 100f).coerceIn(0.02f, 1f) else 1f
+                    val targetBatteryFraction = if (batteryPct >= 0) (batteryPct / 100f).coerceIn(0.02f, 1f) else 1f
+                    val animatedBatteryFraction by animateFloatAsState(
+                        targetValue = targetBatteryFraction,
+                        animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+                        label = "batteryArc",
+                    )
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
@@ -270,7 +283,7 @@ fun HomeScreen(
                             drawArc(
                                 color = p.textPrimary,
                                 startAngle = -90f,
-                                sweepAngle = 360f * batteryFraction,
+                                sweepAngle = 360f * animatedBatteryFraction,
                                 useCenter = false,
                                 style = Stroke(width = stroke, cap = StrokeCap.Round),
                             )
@@ -391,6 +404,7 @@ fun HomeScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
+                            .animateItem()
                             .combinedClickable(
                                 onClick = { onLaunchApp(app) },
                                 onLongClick = { onAppLongPress(app) },
@@ -401,7 +415,10 @@ fun HomeScreen(
 
                 items(config.folders, key = { "folder_${it.id}" }) { folder: FolderDef ->
                     val isOpen = expandedFolderId == folder.id
-                    Column(horizontalAlignment = alignment) {
+                    Column(
+                        horizontalAlignment = alignment,
+                        modifier = Modifier.animateItem(),
+                    ) {
                         Text(
                             text = if (isOpen) "▾ ${folder.name}" else "▸ ${folder.name}",
                             style = MaterialTheme.typography.titleLarge.copy(
@@ -414,25 +431,31 @@ fun HomeScreen(
                                 }
                                 .padding(vertical = 12.dp),
                         )
-                        if (isOpen) {
-                            folder.appKeys.mapNotNull { appByKey[it] }.forEach { child ->
-                                Text(
-                                    text = child.displayLabel(config.renamedApps),
-                                    style = MaterialTheme.typography.titleLarge.copy(
-                                        fontWeight = FontWeight.Normal,
-                                    ),
-                                    color = p.textPrimary,
-                                    modifier = Modifier
-                                        .combinedClickable(
-                                            onClick = { onLaunchApp(child) },
-                                            onLongClick = { onAppLongPress(child) },
-                                        )
-                                        .padding(
-                                            start = if (config.textAlign == TextAlignOption.LEFT) 18.dp else 0.dp,
-                                            top = 8.dp,
-                                            bottom = 8.dp,
+                        AnimatedVisibility(
+                            visible = isOpen,
+                            enter = expandVertically(tween(220, easing = FastOutSlowInEasing)) + fadeIn(tween(180)),
+                            exit = shrinkVertically(tween(180, easing = FastOutSlowInEasing)) + fadeOut(tween(140)),
+                        ) {
+                            Column(horizontalAlignment = alignment) {
+                                folder.appKeys.mapNotNull { appByKey[it] }.forEach { child ->
+                                    Text(
+                                        text = child.displayLabel(config.renamedApps),
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontWeight = FontWeight.Normal,
                                         ),
-                                )
+                                        color = p.textPrimary,
+                                        modifier = Modifier
+                                            .combinedClickable(
+                                                onClick = { onLaunchApp(child) },
+                                                onLongClick = { onAppLongPress(child) },
+                                            )
+                                            .padding(
+                                                start = if (config.textAlign == TextAlignOption.LEFT) 18.dp else 0.dp,
+                                                top = 8.dp,
+                                                bottom = 8.dp,
+                                            ),
+                                    )
+                                }
                             }
                         }
                     }

@@ -225,6 +225,7 @@ fun AppDrawerSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .animateItem()
                                 .combinedClickable(
                                     onClick = { onLaunchApp(app) },
                                     onLongClick = { onAppLongPress(app) },
