@@ -51,7 +51,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -75,18 +77,24 @@ fun AppDrawerSheet(
     onLaunchApp: (AppEntry) -> Unit,
     onClose: () -> Unit,
     onAppLongPress: (AppEntry) -> Unit,
+    isActive: Boolean = true,
 ) {
     val p = LocalStillnessPalette.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     var query by remember { mutableStateOf("") }
     var showHiddenOnly by remember { mutableStateOf(false) }
 
-    LaunchedEffect(config.autoOpenKeyboardInDrawer) {
-        if (config.autoOpenKeyboardInDrawer) {
+    LaunchedEffect(isActive, config.autoOpenKeyboardInDrawer) {
+        if (isActive && config.autoOpenKeyboardInDrawer) {
             runCatching { focusRequester.requestFocus() }
+        } else if (!isActive) {
+            focusManager.clearFocus()
+            keyboardController?.hide()
         }
     }
 

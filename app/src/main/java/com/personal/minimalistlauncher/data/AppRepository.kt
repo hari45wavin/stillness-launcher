@@ -7,6 +7,7 @@ import android.content.pm.LauncherApps
 import android.net.Uri
 import android.os.Process
 import android.os.UserManager
+import android.provider.AlarmClock
 import android.provider.MediaStore
 import android.provider.Settings
 import kotlinx.coroutines.Dispatchers
@@ -150,6 +151,18 @@ class AppRepository(private val context: Context) {
         val intent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(intent) }
+    }
+
+    fun openClock() {
+        val alarmsIntent = Intent(AlarmClock.ACTION_SHOW_ALARMS)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(alarmsIntent) }.isSuccess) return
+        val fallbackPackages = listOf(
+            "com.google.android.deskclock",
+            "com.android.deskclock",
+            "com.sec.android.app.clockpackage",
+        )
+        fallbackPackages.firstOrNull { launchPackageDirect(it) }
     }
 
     fun openAppInfo(entry: AppEntry) {

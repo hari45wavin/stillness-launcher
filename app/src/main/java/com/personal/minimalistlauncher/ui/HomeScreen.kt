@@ -83,6 +83,7 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenPhone: () -> Unit,
     onOpenCamera: () -> Unit,
+    onOpenClock: () -> Unit,
     onSwipeDown: () -> Unit,
     onDoubleTapLock: () -> Unit,
     widgetContent: (@Composable () -> Unit)? = null,
@@ -252,7 +253,10 @@ fun HomeScreen(
                     val batteryFraction = if (batteryPct >= 0) (batteryPct / 100f).coerceIn(0.02f, 1f) else 1f
                     Box(
                         contentAlignment = Alignment.Center,
-                        modifier = Modifier.size(188.dp),
+                        modifier = Modifier
+                            .size(188.dp)
+                            .semantics { contentDescription = "Clock" }
+                            .clickable(onClick = onOpenClock),
                     ) {
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             val stroke = 2.dp.toPx()
@@ -307,6 +311,9 @@ fun HomeScreen(
                             fontWeight = FontWeight.Light,
                         ),
                         color = p.textPrimary,
+                        modifier = Modifier
+                            .semantics { contentDescription = "Clock" }
+                            .clickable(onClick = onOpenClock),
                     )
                     if (metaParts.isNotEmpty()) {
                         Spacer(Modifier.height(4.dp))

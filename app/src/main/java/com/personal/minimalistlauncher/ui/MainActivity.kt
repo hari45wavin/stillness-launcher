@@ -211,10 +211,10 @@ private fun LauncherRoot(
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
 
-    // Pages: 0 = Notification Inbox, 1 = Home, 2 = Focus & Detox
+    // Pages: 0 = Notification Inbox, 1 = Home, 2 = All Apps
     val pagerState = rememberPagerState(initialPage = 1, pageCount = { 3 })
 
-    var showDrawer by remember { mutableStateOf(false) }
+    var showFocus by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showWidgets by remember { mutableStateOf(false) }
     var actionApp by remember { mutableStateOf<AppEntry?>(null) }
@@ -262,16 +262,18 @@ private fun LauncherRoot(
             }
             else -> {
                 app.appRepository.launchDirect(entry)
-                showDrawer = false
+                if (pagerState.currentPage == 2) {
+                    scope.launch { pagerState.animateScrollToPage(1) }
+                }
             }
         }
     }
 
-    BackHandler(enabled = showDrawer || showSettings || showWidgets || pagerState.currentPage != 1) {
+    BackHandler(enabled = showFocus || showSettings || showWidgets || pagerState.currentPage != 1) {
         when {
             showWidgets -> showWidgets = false
             showSettings -> showSettings = false
-            showDrawer -> showDrawer = false
+            showFocus -> showFocus = false
             pagerState.currentPage != 1 -> scope.launch { pagerState.animateScrollToPage(1) }
         }
     }
@@ -307,12 +309,13 @@ private fun LauncherRoot(
                 filteredUnreadCount = notificationsCount,
                 onLaunchApp = launchWithRules,
                 onAppLongPress = { actionApp = it },
-                onOpenDrawer = { showDrawer = true },
+                onOpenDrawer = { scope.launch { pagerState.animateScrollToPage(2) } },
                 onOpenNotifications = { scope.launch { pagerState.animateScrollToPage(0) } },
-                onOpenFocus = { scope.launch { pagerState.animateScrollToPage(2) } },
+                onOpenFocus = { showFocus = true },
                 onOpenSettings = { showSettings = true },
                 onOpenPhone = { app.appRepository.openDialer(config.phonePackage) },
                 onOpenCamera = { app.appRepository.openCamera(config.cameraPackage) },
+                onOpenClock = { app.appRepository.openClock() },
                 onSwipeDown = { PermissionUtils.expandNotificationShade(context) },
                 onDoubleTapLock = onDoubleTapLock,
                 widgetContent = if (config.widgetIds.isNotEmpty()) {
@@ -325,99 +328,100 @@ private fun LauncherRoot(
                     }
                 } else null,
             )
-            2 -> FocusDashboardScreen(
+            2 -> AppDrawerSheet(
                 config = config,
                 apps = apps,
-                totalScreenTimeLabel = screenTimeLabel ?: "0m",
-                topUsage = topUsage,
-                formatDuration = { app.appRepository.formatDuration(it) },
-                onStartPomodoro = { mins, pkgs ->
-                    app.store.update {
-                        it.copy(
-                            pomodoro = it.pomodoro.copy(
-                                active = true,
-                                durationMinutes = mins,
-                                endEpochMs = System.currentTimeMillis() + mins * 60_000L,
-                                blockedPackages = pkgs,
-                            )
-                        )
-                    }
-                },
-                onStopPomodoro = {
-                    app.store.update { it.copy(pomodoro = it.pomodoro.copy(active = false, endEpochMs = 0L)) }
-                },
-                onAddBlock = { pkgs, mins, strict ->
-                    val until = System.currentTimeMillis() + mins * 60_000L
-                    app.store.update { cfg ->
-                        val next = cfg.activeBlocks.toMutableMap()
-                        pkgs.forEach { pkg ->
-                            next[pkg] = ActiveAppBlock(
-                                packageName = pkg,
-                                blockedUntilEpochMs = until,
-                                reason = if (strict) "30-day digital detox" else "Blocked by Stillness",
-                                strictLock = strict,
-                            )
-                        }
-                        cfg.copy(activeBlocks = next)
-                    }
-                },
-                onRemoveBlock = { pkg ->
-                    app.store.update { cfg -> cfg.copy(activeBlocks = cfg.activeBlocks - pkg) }
-                },
-                onSaveSchedule = { sched ->
-                    app.store.update { cfg ->
-                        val exists = cfg.schedules.any { it.id == sched.id }
-                        val list = if (exists) {
-                            cfg.schedules.map { if (it.id == sched.id) sched else it }
-                        } else {
-                            cfg.schedules + sched
-                        }
-                        cfg.copy(schedules = list)
-                    }
-                },
-                onDeleteSchedule = { id ->
-                    app.store.update { cfg ->
-                        cfg.copy(schedules = cfg.schedules.filterNot { it.id == id })
-                    }
-                },
-                onToggleGrayscale = { enabled ->
-                    app.store.update { it.copy(grayscaleManualEnabled = enabled) }
-                    if (!GrayscaleController.setEnabled(context, enabled) && enabled) {
-                        Toast.makeText(
-                            context,
-                            "Grant WRITE_SECURE_SETTINGS via ADB to toggle system grayscale",
-                            Toast.LENGTH_LONG,
-                        ).show()
-                    }
-                },
-                onToggleWebsiteBlock = onToggleWebsiteBlock,
-                onAddDomain = { raw ->
-                    val clean = raw.trim().lowercase()
-                        .removePrefix("http://").removePrefix("https://")
-                        .removePrefix("www.").substringBefore("/")
-                    if (clean.isNotBlank()) {
-                        app.store.update { it.copy(blockedDomains = it.blockedDomains + clean) }
-                    }
-                },
-                onRemoveDomain = { domain ->
-                    app.store.update { it.copy(blockedDomains = it.blockedDomains - domain) }
-                },
-                onBack = { scope.launch { pagerState.animateScrollToPage(1) } },
+                onLaunchApp = launchWithRules,
+                onClose = { scope.launch { pagerState.animateScrollToPage(1) } },
+                onAppLongPress = { actionApp = it },
+                isActive = pagerState.currentPage == 2 && !showFocus && !showSettings && !showWidgets,
             )
         }
     }
 
     AnimatedVisibility(
-        visible = showDrawer,
-        enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
-        exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut(),
+        visible = showFocus,
+        enter = fadeIn(),
+        exit = fadeOut(),
     ) {
-        AppDrawerSheet(
+        FocusDashboardScreen(
             config = config,
             apps = apps,
-            onLaunchApp = launchWithRules,
-            onClose = { showDrawer = false },
-            onAppLongPress = { actionApp = it },
+            totalScreenTimeLabel = screenTimeLabel ?: "0m",
+            topUsage = topUsage,
+            formatDuration = { app.appRepository.formatDuration(it) },
+            onStartPomodoro = { mins, pkgs ->
+                app.store.update {
+                    it.copy(
+                        pomodoro = it.pomodoro.copy(
+                            active = true,
+                            durationMinutes = mins,
+                            endEpochMs = System.currentTimeMillis() + mins * 60_000L,
+                            blockedPackages = pkgs,
+                        )
+                    )
+                }
+            },
+            onStopPomodoro = {
+                app.store.update { it.copy(pomodoro = it.pomodoro.copy(active = false, endEpochMs = 0L)) }
+            },
+            onAddBlock = { pkgs, mins, strict ->
+                val until = System.currentTimeMillis() + mins * 60_000L
+                app.store.update { cfg ->
+                    val next = cfg.activeBlocks.toMutableMap()
+                    pkgs.forEach { pkg ->
+                        next[pkg] = ActiveAppBlock(
+                            packageName = pkg,
+                            blockedUntilEpochMs = until,
+                            reason = if (strict) "30-day digital detox" else "Blocked by Stillness",
+                            strictLock = strict,
+                        )
+                    }
+                    cfg.copy(activeBlocks = next)
+                }
+            },
+            onRemoveBlock = { pkg ->
+                app.store.update { cfg -> cfg.copy(activeBlocks = cfg.activeBlocks - pkg) }
+            },
+            onSaveSchedule = { sched ->
+                app.store.update { cfg ->
+                    val exists = cfg.schedules.any { it.id == sched.id }
+                    val list = if (exists) {
+                        cfg.schedules.map { if (it.id == sched.id) sched else it }
+                    } else {
+                        cfg.schedules + sched
+                    }
+                    cfg.copy(schedules = list)
+                }
+            },
+            onDeleteSchedule = { id ->
+                app.store.update { cfg ->
+                    cfg.copy(schedules = cfg.schedules.filterNot { it.id == id })
+                }
+            },
+            onToggleGrayscale = { enabled ->
+                app.store.update { it.copy(grayscaleManualEnabled = enabled) }
+                if (!GrayscaleController.setEnabled(context, enabled) && enabled) {
+                    Toast.makeText(
+                        context,
+                        "Grant WRITE_SECURE_SETTINGS via ADB to toggle system grayscale",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            },
+            onToggleWebsiteBlock = onToggleWebsiteBlock,
+            onAddDomain = { raw ->
+                val clean = raw.trim().lowercase()
+                    .removePrefix("http://").removePrefix("https://")
+                    .removePrefix("www.").substringBefore("/")
+                if (clean.isNotBlank()) {
+                    app.store.update { it.copy(blockedDomains = it.blockedDomains + clean) }
+                }
+            },
+            onRemoveDomain = { domain ->
+                app.store.update { it.copy(blockedDomains = it.blockedDomains - domain) }
+            },
+            onBack = { showFocus = false },
         )
     }
 
