@@ -30,6 +30,12 @@ enum class ClockStyle(val label: String) {
     HOUR_12("12-hour"),
 }
 
+enum class ClockRingMode(val label: String) {
+    BATTERY("Battery"),
+    DAY_PROGRESS("Day Progress"),
+    FOCUS_TIMER("Focus"),
+}
+
 /**
  * Unique identifier for an app across Personal and Work profiles.
  */
@@ -133,10 +139,12 @@ data class PomodoroState(
 data class LauncherConfig(
     // Appearance & Home
     val themePreset: ThemePreset = ThemePreset.OLED_BLACK,
+    val autoThemeEnabled: Boolean = false,
     val textAlign: TextAlignOption = TextAlignOption.LEFT,
     val fontOption: FontOption = FontOption.SANS,
     val fontScale: Float = 1.0f,
     val clockStyle: ClockStyle = ClockStyle.HOUR_24,
+    val clockRingMode: ClockRingMode = ClockRingMode.BATTERY,
     val showDate: Boolean = true,
     val showBattery: Boolean = true,
     val showClockRing: Boolean = true,
@@ -149,6 +157,8 @@ data class LauncherConfig(
     // Behavior & Gestures
     val autoOpenKeyboardInDrawer: Boolean = true,
     val autoLaunchSingleMatch: Boolean = true,
+    val showRecentAppsInDrawer: Boolean = true,
+    val hideHiddenCount: Boolean = true,
     val doubleTapToLock: Boolean = true,
     val swipeDownNotifications: Boolean = true,
     val globalLaunchDelaySeconds: Int = 0,
@@ -165,6 +175,9 @@ data class LauncherConfig(
 
     // Digital Detox & Blocking
     val usageGuardEnabled: Boolean = true, // UPI/bank-safe UsageStats guard (no Accessibility required)
+    val dailyGoalMinutes: Int = 240,
+    val dumbPhoneUntilEpochMs: Long = 0L,
+    val dumbPhoneEssentialPackages: Set<String> = DEFAULT_ESSENTIAL_PACKAGES,
     val appRules: Map<String, AppRule> = emptyMap(),
     val activeBlocks: Map<String, ActiveAppBlock> = emptyMap(),
     val schedules: List<BlockSchedule> = emptyList(),
@@ -185,6 +198,18 @@ data class LauncherConfig(
     // Widgets
     val widgetIds: List<Int> = emptyList(),
 ) {
+    fun effectiveThemePreset(now: Calendar = Calendar.getInstance()): ThemePreset {
+        if (!autoThemeEnabled) return themePreset
+        val hour = now.get(Calendar.HOUR_OF_DAY)
+        return if (hour in 7..18) ThemePreset.WARM_PAPER else ThemePreset.OLED_BLACK
+    }
+
+    fun isDumbPhoneActive(nowMs: Long = System.currentTimeMillis()): Boolean =
+        dumbPhoneUntilEpochMs > nowMs
+
+    fun hasActiveSchedule(nowCal: Calendar = Calendar.getInstance()): Boolean =
+        schedules.any { it.isActiveNow(nowCal) }
+
     fun effectiveLaunchDelaySeconds(packageName: String): Int {
         val rule = appRules[packageName]
         return when {
@@ -200,6 +225,18 @@ data class LauncherConfig(
         nowCal: Calendar = Calendar.getInstance(),
     ): ActiveAppBlock? {
         activeBlocks[packageName]?.takeIf { it.isActive(nowMs) }?.let { return it }
+        if (isDumbPhoneActive(nowMs) &&
+            packageName !in dumbPhoneEssentialPackages &&
+            packageName != phonePackage &&
+            packageName != cameraPackage
+        ) {
+            return ActiveAppBlock(
+                packageName = packageName,
+                blockedUntilEpochMs = dumbPhoneUntilEpochMs,
+                reason = "Dumb Phone Mode active",
+                strictLock = true,
+            )
+        }
         if (pomodoro.isRunning(nowMs) && packageName in pomodoro.blockedPackages) {
             return ActiveAppBlock(
                 packageName = packageName,
@@ -221,4 +258,24 @@ data class LauncherConfig(
 
     fun shouldBlockWebsites(nowCal: Calendar = Calendar.getInstance()): Boolean =
         websiteBlockEnabled || schedules.any { it.isActiveNow(nowCal) && it.enforceWebsiteBlock }
+
+    companion object {
+        val DEFAULT_ESSENTIAL_PACKAGES: Set<String> = setOf(
+            "com.google.android.dialer",
+            "com.android.dialer",
+            "com.google.android.apps.messaging",
+            "com.android.mms",
+            "com.google.android.contacts",
+            "com.android.contacts",
+            "com.google.android.deskclock",
+            "com.android.deskclock",
+            "com.google.android.apps.maps",
+            "com.google.android.calendar",
+            "com.android.settings",
+            "com.nothing.camera",
+            "com.android.camera",
+            "com.google.android.GoogleCamera",
+            "com.whatsapp",
+        )
+    }
 }

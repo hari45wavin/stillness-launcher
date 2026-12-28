@@ -56,6 +56,76 @@ class LauncherStore(context: Context) {
 
     fun hasActiveCommittedSession(): Boolean = committedDeadlines.isNotEmpty()
 
+    private fun todayKey(): String {
+        val cal = java.util.Calendar.getInstance()
+        return "%04d-%02d-%02d".format(
+            cal.get(java.util.Calendar.YEAR),
+            cal.get(java.util.Calendar.MONTH) + 1,
+            cal.get(java.util.Calendar.DAY_OF_MONTH),
+        )
+    }
+
+    /** Records an app launch for today's "Opened Nx today" mindful delay counter. */
+    fun recordAppLaunch(packageName: String) {
+        val today = todayKey()
+        val storedDate = prefs.getString(KEY_LAUNCH_DATE, null)
+        val obj = if (storedDate == today) {
+            runCatching { JSONObject(prefs.getString(KEY_LAUNCH_COUNTS, "{}") ?: "{}") }
+                .getOrElse { JSONObject() }
+        } else {
+            JSONObject()
+        }
+        obj.put(packageName, obj.optInt(packageName, 0) + 1)
+        prefs.edit()
+            .putString(KEY_LAUNCH_DATE, today)
+            .putString(KEY_LAUNCH_COUNTS, obj.toString())
+            .apply()
+    }
+
+    fun getTodayLaunchCount(packageName: String): Int {
+        if (prefs.getString(KEY_LAUNCH_DATE, null) != todayKey()) return 0
+        val raw = prefs.getString(KEY_LAUNCH_COUNTS, null) ?: return 0
+        return runCatching { JSONObject(raw).optInt(packageName, 0) }.getOrDefault(0)
+    }
+
+    /** Tracks the most recently launched app keys for the quiet drawer shortcut row. */
+    fun recordRecentAppKey(appKey: String) {
+        val current = getRecentAppKeys(12).toMutableList()
+        current.remove(appKey)
+        current.add(0, appKey)
+        val trimmed = current.take(8)
+        prefs.edit().putString(KEY_RECENT_KEYS, JSONArray(trimmed).toString()).apply()
+    }
+
+    fun getRecentAppKeys(limit: Int = 4): List<String> {
+        val raw = prefs.getString(KEY_RECENT_KEYS, null) ?: return emptyList()
+        return runCatching { JSONArray(raw).toStringList().take(limit) }.getOrDefault(emptyList())
+    }
+
+    /**
+     * Tracks quiet days under the user's daily screen-time goal.
+     * On a new day, if the previous tracked day ended under goal, increments streak; otherwise resets.
+     */
+    fun updateQuietStreak(todayTotalMs: Long, goalMinutes: Int): Int {
+        val today = todayKey()
+        val lastDate = prefs.getString(KEY_STREAK_DATE, null)
+        var streak = prefs.getInt(KEY_STREAK_COUNT, 0)
+        val prevUnderGoal = prefs.getBoolean(KEY_STREAK_LAST_UNDER_GOAL, false)
+
+        if (lastDate != null && lastDate != today) {
+            streak = if (prevUnderGoal) streak + 1 else 0
+            prefs.edit().putInt(KEY_STREAK_COUNT, streak).apply()
+        }
+        val underGoalToday = todayTotalMs <= goalMinutes * 60_000L
+        prefs.edit()
+            .putString(KEY_STREAK_DATE, today)
+            .putBoolean(KEY_STREAK_LAST_UNDER_GOAL, underGoalToday)
+            .apply()
+        return streak
+    }
+
+    fun getQuietDayStreak(): Int = prefs.getInt(KEY_STREAK_COUNT, 0)
+
     fun update(transform: (LauncherConfig) -> LauncherConfig) {
         val next = transform(_config.value)
         _config.value = next
@@ -171,10 +241,12 @@ class LauncherStore(context: Context) {
 
     private fun serializeConfig(c: LauncherConfig): JSONObject = JSONObject().apply {
         put("themePreset", c.themePreset.name)
+        put("autoThemeEnabled", c.autoThemeEnabled)
         put("textAlign", c.textAlign.name)
         put("fontOption", c.fontOption.name)
         put("fontScale", c.fontScale.toDouble())
         put("clockStyle", c.clockStyle.name)
+        put("clockRingMode", c.clockRingMode.name)
         put("showDate", c.showDate)
         put("showBattery", c.showBattery)
         put("showClockRing", c.showClockRing)
@@ -186,6 +258,8 @@ class LauncherStore(context: Context) {
 
         put("autoOpenKeyboardInDrawer", c.autoOpenKeyboardInDrawer)
         put("autoLaunchSingleMatch", c.autoLaunchSingleMatch)
+        put("showRecentAppsInDrawer", c.showRecentAppsInDrawer)
+        put("hideHiddenCount", c.hideHiddenCount)
         put("doubleTapToLock", c.doubleTapToLock)
         put("swipeDownNotifications", c.swipeDownNotifications)
         put("globalLaunchDelaySeconds", c.globalLaunchDelaySeconds)
@@ -209,6 +283,9 @@ class LauncherStore(context: Context) {
         })
 
         put("usageGuardEnabled", c.usageGuardEnabled)
+        put("dailyGoalMinutes", c.dailyGoalMinutes)
+        put("dumbPhoneUntilEpochMs", c.dumbPhoneUntilEpochMs)
+        put("dumbPhoneEssentialPackages", JSONArray(c.dumbPhoneEssentialPackages.toList()))
         put("appRules", JSONObject().apply {
             c.appRules.forEach { (pkg, rule) ->
                 put(pkg, JSONObject().apply {
@@ -365,10 +442,12 @@ class LauncherStore(context: Context) {
 
         return LauncherConfig(
             themePreset = enumOrDefault(o.optString("themePreset"), ThemePreset.OLED_BLACK),
+            autoThemeEnabled = o.optBoolean("autoThemeEnabled", false),
             textAlign = enumOrDefault(o.optString("textAlign"), TextAlignOption.LEFT),
             fontOption = enumOrDefault(o.optString("fontOption"), FontOption.SANS),
             fontScale = o.optDouble("fontScale", 1.0).toFloat().coerceIn(0.8f, 1.4f),
             clockStyle = enumOrDefault(o.optString("clockStyle"), ClockStyle.HOUR_24),
+            clockRingMode = enumOrDefault(o.optString("clockRingMode"), ClockRingMode.BATTERY),
             showDate = o.optBoolean("showDate", true),
             showBattery = o.optBoolean("showBattery", true),
             showClockRing = o.optBoolean("showClockRing", true),
@@ -379,6 +458,8 @@ class LauncherStore(context: Context) {
             accentHex = o.optLong("accentHex", 0xFFFFFFFF),
             autoOpenKeyboardInDrawer = o.optBoolean("autoOpenKeyboardInDrawer", true),
             autoLaunchSingleMatch = o.optBoolean("autoLaunchSingleMatch", true),
+            showRecentAppsInDrawer = o.optBoolean("showRecentAppsInDrawer", true),
+            hideHiddenCount = o.optBoolean("hideHiddenCount", true),
             doubleTapToLock = o.optBoolean("doubleTapToLock", true),
             swipeDownNotifications = o.optBoolean("swipeDownNotifications", true),
             globalLaunchDelaySeconds = o.optInt("globalLaunchDelaySeconds", 0),
@@ -397,6 +478,10 @@ class LauncherStore(context: Context) {
             phonePackage = o.optString("phonePackage", ""),
             cameraPackage = o.optString("cameraPackage", ""),
             usageGuardEnabled = o.optBoolean("usageGuardEnabled", true),
+            dailyGoalMinutes = o.optInt("dailyGoalMinutes", 240).coerceIn(30, 720),
+            dumbPhoneUntilEpochMs = o.optLong("dumbPhoneUntilEpochMs", 0L),
+            dumbPhoneEssentialPackages = o.optJSONArray("dumbPhoneEssentialPackages")
+                ?.toStringList()?.toSet() ?: LauncherConfig.DEFAULT_ESSENTIAL_PACKAGES,
             appRules = rules,
             activeBlocks = blocks,
             schedules = schedules,
@@ -428,6 +513,12 @@ class LauncherStore(context: Context) {
         private const val PREFS_NAME = "stillness_launcher_prefs"
         private const val KEY_CONFIG = "launcher_config_v1"
         private const val KEY_NOTIFICATIONS = "filtered_notifications_v1"
+        private const val KEY_LAUNCH_DATE = "launch_counts_date_v1"
+        private const val KEY_LAUNCH_COUNTS = "launch_counts_map_v1"
+        private const val KEY_RECENT_KEYS = "recent_app_keys_v1"
+        private const val KEY_STREAK_DATE = "quiet_streak_date_v1"
+        private const val KEY_STREAK_COUNT = "quiet_streak_count_v1"
+        private const val KEY_STREAK_LAST_UNDER_GOAL = "quiet_streak_last_under_v1"
         private const val MAX_NOTIFICATIONS = 150
     }
 }

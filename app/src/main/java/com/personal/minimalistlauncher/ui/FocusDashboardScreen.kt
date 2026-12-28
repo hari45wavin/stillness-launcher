@@ -25,7 +25,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -60,7 +62,11 @@ fun FocusDashboardScreen(
     apps: List<AppEntry>,
     totalScreenTimeLabel: String,
     topUsage: List<AppUsageStat>,
+    quietDayStreak: Int = 0,
     formatDuration: (Long) -> String,
+    onStartDumbPhone: (Int) -> Unit = {},
+    onStopDumbPhone: () -> Unit = {},
+    onUpdateEssentials: (Set<String>) -> Unit = {},
     onStartPomodoro: (Int, Set<String>) -> Unit,
     onStopPomodoro: () -> Unit,
     onAddBlock: (Set<String>, Long, Boolean) -> Unit,
@@ -89,7 +95,23 @@ fun FocusDashboardScreen(
     var showAddDomain by remember { mutableStateOf(false) }
     var showVpnDisclaimer by remember { mutableStateOf(false) }
     var showAddSchedule by remember { mutableStateOf(false) }
+    var showEssentialsPicker by remember { mutableStateOf(false) }
     var editingScheduleApps by remember { mutableStateOf<BlockSchedule?>(null) }
+    var cooldownScheduleAction by remember { mutableStateOf<Pair<BlockSchedule, Boolean>?>(null) } // (schedule, isDelete)
+
+    if (showEssentialsPicker) {
+        MultiAppPickerDialog(
+            title = "Essential apps (allowed in Dumb Phone Mode)",
+            apps = apps,
+            renamedApps = config.renamedApps,
+            initiallySelected = config.dumbPhoneEssentialPackages,
+            onDismiss = { showEssentialsPicker = false },
+            onConfirm = {
+                onUpdateEssentials(it)
+                showEssentialsPicker = false
+            },
+        )
+    }
 
     if (showPomoPicker) {
         MultiAppPickerDialog(
@@ -238,6 +260,65 @@ fun FocusDashboardScreen(
         )
     }
 
+    cooldownScheduleAction?.let { (sched, isDelete) ->
+        var secondsLeft by remember(sched.id, isDelete) { mutableIntStateOf(15) }
+        LaunchedEffect(sched.id, isDelete) {
+            while (secondsLeft > 0) {
+                kotlinx.coroutines.delay(1000L)
+                secondsLeft--
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { cooldownScheduleAction = null },
+            containerColor = p.surface,
+            title = {
+                Text(
+                    text = if (isDelete) "Delete active schedule?" else "Pause active schedule?",
+                    color = p.textPrimary,
+                )
+            },
+            text = {
+                Text(
+                    text = if (secondsLeft > 0) {
+                        "\"${sched.name}\" is active right now (${sched.formatTimeRange()}). " +
+                            "Take a breath — you can confirm in ${secondsLeft}s."
+                    } else {
+                        "Cooldown complete. You can now ${if (isDelete) "delete" else "disable"} \"${sched.name}\"."
+                    },
+                    color = p.textSecondary,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = secondsLeft == 0,
+                    onClick = {
+                        if (isDelete) {
+                            onDeleteSchedule(sched.id)
+                        } else {
+                            onSaveSchedule(sched.copy(enabled = false))
+                        }
+                        cooldownScheduleAction = null
+                    },
+                ) {
+                    Text(
+                        text = when {
+                            secondsLeft > 0 -> "Wait ${secondsLeft}s"
+                            isDelete -> "Delete"
+                            else -> "Disable"
+                        },
+                        color = if (secondsLeft == 0) p.danger else p.textMuted,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { cooldownScheduleAction = null }) {
+                    Text("Keep On", color = p.textPrimary)
+                }
+            },
+        )
+    }
+
     val activeBlocks = remember(config.activeBlocks, nowMs) {
         config.activeBlocks.values.filter { it.isActive(nowMs) }
     }
@@ -288,6 +369,17 @@ fun FocusDashboardScreen(
                         style = MaterialTheme.typography.displayLarge,
                         color = p.textPrimary,
                     )
+                    val goalHours = config.dailyGoalMinutes / 60
+                    val streakText = if (quietDayStreak > 0) {
+                        "Quiet streak · $quietDayStreak day${if (quietDayStreak == 1) "" else "s"} under ${goalHours}h"
+                    } else {
+                        "Daily goal: under ${goalHours}h (change in Settings)"
+                    }
+                    Text(
+                        text = streakText,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (quietDayStreak > 0) p.success else p.textMuted,
+                    )
                     Spacer(Modifier.height(10.dp))
                     val maxMs = topUsage.maxOfOrNull { it.durationMs }?.coerceAtLeast(1L) ?: 1L
                     topUsage.forEach { stat ->
@@ -317,6 +409,29 @@ fun FocusDashboardScreen(
                         }
                     }
                 }
+                SubtleDivider()
+            }
+
+            // One-tap Dumb Phone Mode
+            item {
+                SectionHeader("Dumb Phone Mode")
+                if (config.isDumbPhoneActive(nowMs)) {
+                    val minsLeft = ((config.dumbPhoneUntilEpochMs - nowMs) / 60_000L).toInt() + 1
+                    MinimalRow(
+                        title = "Active · ${minsLeft}m left",
+                        subtitle = "Only essential apps allowed (also toggleable via Quick Settings tile)",
+                        trailingText = "STOP",
+                        onClick = onStopDumbPhone,
+                    )
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PillButton("2h", onClick = { onStartDumbPhone(120) })
+                        PillButton("8h", onClick = { onStartDumbPhone(480) })
+                        PillButton("12h", onClick = { onStartDumbPhone(720) })
+                        PillButton("Essentials", onClick = { showEssentialsPicker = true })
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
                 SubtleDivider()
             }
 
@@ -432,7 +547,13 @@ fun FocusDashboardScreen(
                         subtitle = "${sched.formatTimeRange()} · ${sched.blockedPackages.size} apps" +
                             if (sched.enforceWebsiteBlock) " · Web" else "",
                         checked = sched.enabled,
-                        onCheckedChange = { onSaveSchedule(sched.copy(enabled = it)) },
+                        onCheckedChange = { enable ->
+                            if (!enable && sched.isActiveNow()) {
+                                cooldownScheduleAction = sched to false
+                            } else {
+                                onSaveSchedule(sched.copy(enabled = enable))
+                            }
+                        },
                     )
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -452,7 +573,13 @@ fun FocusDashboardScreen(
                                 )
                             )
                         })
-                        PillButton("Delete", onClick = { onDeleteSchedule(sched.id) })
+                        PillButton("Delete", onClick = {
+                            if (sched.isActiveNow()) {
+                                cooldownScheduleAction = sched to true
+                            } else {
+                                onDeleteSchedule(sched.id)
+                            }
+                        })
                     }
                 }
             }

@@ -76,11 +76,12 @@ class InterventionActivity : ComponentActivity() {
         val prompt = intent.getStringExtra(EXTRA_PROMPT).orEmpty()
 
         val app = MinimalistApp.instance
+        val opensToday = app.store.getTodayLaunchCount(pkg)
 
         setContent {
             val config by app.store.config.collectAsState()
             StillnessTheme(
-                preset = config.themePreset,
+                preset = config.effectiveThemePreset(),
                 fontOption = config.fontOption,
                 fontScale = config.fontScale,
             ) {
@@ -89,11 +90,13 @@ class InterventionActivity : ComponentActivity() {
                         appLabel = label,
                         delaySeconds = delaySec,
                         prompt = prompt.ifBlank { config.mindfulPromptText },
+                        opensToday = opensToday,
                         onCancel = {
                             goHome()
                             finish()
                         },
                         onCommitAndOpen = { chosenMinutes ->
+                            app.store.recordAppLaunch(pkg)
                             app.store.setCommittedSession(pkg, chosenMinutes)
                             app.appRepository.launchPackageDirect(pkg)
                             finish()
@@ -221,6 +224,7 @@ private fun DelayScreen(
     appLabel: String,
     delaySeconds: Int,
     prompt: String,
+    opensToday: Int = 0,
     onCancel: () -> Unit,
     onCommitAndOpen: (Int) -> Unit,
 ) {
@@ -293,6 +297,14 @@ private fun DelayScreen(
                         color = p.textSecondary,
                         textAlign = TextAlign.Center,
                     )
+                    if (opensToday > 0) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = "Opened ${opensToday}× today",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = p.textMuted,
+                        )
+                    }
                     Spacer(Modifier.height(42.dp))
                     Button(
                         onClick = onCancel,
