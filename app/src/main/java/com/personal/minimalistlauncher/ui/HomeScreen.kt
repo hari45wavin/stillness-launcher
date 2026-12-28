@@ -49,13 +49,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -258,18 +262,44 @@ fun HomeScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (config.showClockRing) {
-                    val targetBatteryFraction = if (batteryPct >= 0) (batteryPct / 100f).coerceIn(0.02f, 1f) else 1f
-                    val animatedBatteryFraction by animateFloatAsState(
-                        targetValue = targetBatteryFraction,
+                    val haptic = LocalHapticFeedback.current
+                    val pomoRunning = config.pomodoro.isRunning(nowMs)
+                    val targetFraction = when {
+                        pomoRunning && config.pomodoro.durationMinutes > 0 -> {
+                            val totalMs = config.pomodoro.durationMinutes * 60_000f
+                            ((config.pomodoro.endEpochMs - nowMs).coerceAtLeast(0L) / totalMs).coerceIn(0.02f, 1f)
+                        }
+                        config.clockRingMode == com.personal.minimalistlauncher.data.ClockRingMode.DAY_PROGRESS -> {
+                            val cal = java.util.Calendar.getInstance().apply { timeInMillis = nowMs }
+                            val mins = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+                            val wakingStart = 7 * 60
+                            val wakingEnd = 23 * 60
+                            ((mins - wakingStart).toFloat() / (wakingEnd - wakingStart)).coerceIn(0.02f, 1f)
+                        }
+                        else -> if (batteryPct >= 0) (batteryPct / 100f).coerceIn(0.02f, 1f) else 1f
+                    }
+                    val arcColor = if (pomoRunning) p.success else p.textPrimary
+                    val statusDotColor = when {
+                        config.isDumbPhoneActive(nowMs) -> p.danger
+                        pomoRunning -> p.success
+                        config.hasActiveSchedule() -> p.textSecondary
+                        filteredUnreadCount > 0 -> p.textMuted
+                        else -> null
+                    }
+                    val animatedFraction by animateFloatAsState(
+                        targetValue = targetFraction,
                         animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
-                        label = "batteryArc",
+                        label = "clockRingArc",
                     )
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(188.dp)
                             .semantics { contentDescription = "Clock" }
-                            .clickable(onClick = onOpenClock),
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onOpenClock()
+                            },
                     ) {
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             val stroke = 2.dp.toPx()
@@ -281,12 +311,19 @@ fun HomeScreen(
                                 style = Stroke(width = stroke, cap = StrokeCap.Round),
                             )
                             drawArc(
-                                color = p.textPrimary,
+                                color = arcColor,
                                 startAngle = -90f,
-                                sweepAngle = 360f * animatedBatteryFraction,
+                                sweepAngle = 360f * animatedFraction,
                                 useCenter = false,
                                 style = Stroke(width = stroke, cap = StrokeCap.Round),
                             )
+                            if (statusDotColor != null) {
+                                drawCircle(
+                                    color = statusDotColor,
+                                    radius = 3.dp.toPx(),
+                                    center = Offset(size.width / 2f, size.height - 16.dp.toPx()),
+                                )
+                            }
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
@@ -521,29 +558,28 @@ private fun MinimalPhoneIcon(
     Canvas(modifier = modifier.size(20.dp)) {
         val w = size.width
         val h = size.height
-        val stroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
-        drawArc(
+        val path = Path().apply {
+            moveTo(w * 0.28f, h * 0.14f)
+            lineTo(w * 0.42f, h * 0.14f)
+            lineTo(w * 0.46f, h * 0.34f)
+            lineTo(w * 0.34f, h * 0.44f)
+            quadraticTo(w * 0.42f, h * 0.60f, w * 0.56f, h * 0.66f)
+            lineTo(w * 0.66f, h * 0.54f)
+            lineTo(w * 0.86f, h * 0.58f)
+            lineTo(w * 0.86f, h * 0.72f)
+            quadraticTo(w * 0.84f, h * 0.86f, w * 0.68f, h * 0.86f)
+            cubicTo(w * 0.36f, h * 0.84f, w * 0.16f, h * 0.62f, w * 0.14f, h * 0.30f)
+            quadraticTo(w * 0.14f, h * 0.16f, w * 0.28f, h * 0.14f)
+            close()
+        }
+        drawPath(
+            path = path,
             color = color,
-            startAngle = 115f,
-            sweepAngle = 130f,
-            useCenter = false,
-            topLeft = Offset(w * 0.25f, h * 0.12f),
-            size = Size(w * 0.62f, h * 0.76f),
-            style = stroke,
-        )
-        drawRoundRect(
-            color = color,
-            topLeft = Offset(w * 0.18f, h * 0.10f),
-            size = Size(w * 0.24f, h * 0.28f),
-            cornerRadius = CornerRadius(2.dp.toPx()),
-            style = stroke,
-        )
-        drawRoundRect(
-            color = color,
-            topLeft = Offset(w * 0.56f, h * 0.62f),
-            size = Size(w * 0.24f, h * 0.28f),
-            cornerRadius = CornerRadius(2.dp.toPx()),
-            style = stroke,
+            style = Stroke(
+                width = 1.6.dp.toPx(),
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round,
+            ),
         )
     }
 }

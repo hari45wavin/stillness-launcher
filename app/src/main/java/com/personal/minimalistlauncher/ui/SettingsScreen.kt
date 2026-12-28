@@ -213,7 +213,7 @@ fun SettingsScreen(
                 MinimalRow(
                     title = "Grayscale Secure Setting",
                     subtitle = if (PermissionUtils.hasWriteSecureSettings(context)) {
-                        "Granted via ADB"
+                        "Granted via ADB · Quick Settings tiles available (Grayscale & Dumb Phone)"
                     } else {
                         "Tap to copy: ${PermissionUtils.adbGrantGrayscaleCommand(context)}"
                     },
@@ -291,9 +291,27 @@ fun SettingsScreen(
                 MinimalToggleRow("Show date", checked = config.showDate, onCheckedChange = { v ->
                     onUpdateConfig { it.copy(showDate = v) }
                 })
-                MinimalToggleRow("Show circular battery ring", checked = config.showClockRing, onCheckedChange = { v ->
+                MinimalToggleRow("Show circular clock ring", checked = config.showClockRing, onCheckedChange = { v ->
                     onUpdateConfig { it.copy(showClockRing = v) }
                 })
+                if (config.showClockRing) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        com.personal.minimalistlauncher.data.ClockRingMode.entries.forEach { mode ->
+                            PillButton(
+                                text = mode.label,
+                                selected = config.clockRingMode == mode,
+                                onClick = { onUpdateConfig { it.copy(clockRingMode = mode) } },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                }
+                MinimalToggleRow(
+                    "Auto day/night theme",
+                    subtitle = "Warm Paper 07:00–19:00 · OLED Black at night",
+                    checked = config.autoThemeEnabled,
+                    onCheckedChange = { v -> onUpdateConfig { it.copy(autoThemeEnabled = v) } },
+                )
                 MinimalToggleRow("Show battery %", checked = config.showBattery, onCheckedChange = { v ->
                     onUpdateConfig { it.copy(showBattery = v) }
                 })
@@ -327,9 +345,29 @@ fun SettingsScreen(
                 MinimalToggleRow("Auto-launch single search match", checked = config.autoLaunchSingleMatch, onCheckedChange = { v ->
                     onUpdateConfig { it.copy(autoLaunchSingleMatch = v) }
                 })
-                MinimalToggleRow("Double-tap Home to lock screen", subtitle = "Requires Accessibility", checked = config.doubleTapToLock, onCheckedChange = { v ->
+                MinimalToggleRow("Show recent apps in drawer", checked = config.showRecentAppsInDrawer, onCheckedChange = { v ->
+                    onUpdateConfig { it.copy(showRecentAppsInDrawer = v) }
+                })
+                MinimalToggleRow(
+                    "Hide Hidden Apps count",
+                    subtitle = "Double-tap \"All Apps\" header to open the Hidden Vault",
+                    checked = config.hideHiddenCount,
+                    onCheckedChange = { v -> onUpdateConfig { it.copy(hideHiddenCount = v) } },
+                )
+                MinimalToggleRow("Double-tap Home to lock screen", subtitle = "Uses Device Admin (UPI/bank safe) or Accessibility", checked = config.doubleTapToLock, onCheckedChange = { v ->
                     onUpdateConfig { it.copy(doubleTapToLock = v) }
                 })
+                MinimalRow(
+                    title = "Daily screen-time goal",
+                    subtitle = "Used for your Quiet Streak on Focus & Detox",
+                    trailingText = "${config.dailyGoalMinutes / 60}h",
+                    onClick = {
+                        val next = when (config.dailyGoalMinutes) {
+                            120 -> 180; 180 -> 240; 240 -> 300; 300 -> 360; else -> 120
+                        }
+                        onUpdateConfig { it.copy(dailyGoalMinutes = next) }
+                    },
+                )
                 MinimalToggleRow("Swipe down for notifications", checked = config.swipeDownNotifications, onCheckedChange = { v ->
                     onUpdateConfig { it.copy(swipeDownNotifications = v) }
                 })
@@ -415,7 +453,7 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "Stillness v1.0 · 100% local, zero tracking, zero ads.",
+                    text = "Stillness v1.1 · 100% local, zero tracking, zero ads.",
                     style = MaterialTheme.typography.labelSmall,
                     color = p.textMuted,
                     modifier = Modifier.padding(vertical = 18.dp),

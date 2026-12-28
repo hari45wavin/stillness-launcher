@@ -160,7 +160,7 @@ class MainActivity : ComponentActivity() {
             }
 
             StillnessTheme(
-                preset = config.themePreset,
+                preset = config.effectiveThemePreset(),
                 fontOption = config.fontOption,
                 fontScale = config.fontScale,
             ) {
@@ -237,13 +237,21 @@ private fun LauncherRoot(
 
     var totalScreenTimeMs by remember { mutableStateOf(0L) }
     var topUsage by remember { mutableStateOf<List<AppUsageStat>>(emptyList()) }
+    var quietDayStreak by remember { mutableStateOf(app.store.getQuietDayStreak()) }
+    var recentAppKeys by remember { mutableStateOf(app.store.getRecentAppKeys(4)) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
 
-    LaunchedEffect(config.renamedApps) {
+    LaunchedEffect(pagerState.settledPage) {
+        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+    }
+
+    LaunchedEffect(config.renamedApps, config.dailyGoalMinutes) {
         while (true) {
             if (PermissionUtils.hasUsageStats(context)) {
                 val snap = app.appRepository.refreshUsageSnapshot(config.renamedApps)
                 totalScreenTimeMs = snap.totalMs
                 topUsage = snap.topUsage
+                quietDayStreak = app.store.updateQuietStreak(snap.totalMs, config.dailyGoalMinutes)
             }
             delay(30_000L)
         }
@@ -278,6 +286,9 @@ private fun LauncherRoot(
                 )
             }
             else -> {
+                app.store.recordAppLaunch(entry.packageName)
+                app.store.recordRecentAppKey(entry.key)
+                recentAppKeys = app.store.getRecentAppKeys(4)
                 app.appRepository.launchDirect(entry)
                 if (pagerState.currentPage == 2) {
                     scope.launch { pagerState.animateScrollToPage(1) }
@@ -367,6 +378,7 @@ private fun LauncherRoot(
             2 -> AppDrawerSheet(
                 config = config,
                 apps = apps,
+                recentAppKeys = recentAppKeys,
                 onLaunchApp = launchWithRules,
                 onClose = { scope.launch { pagerState.animateScrollToPage(1) } },
                 onAppLongPress = { actionApp = it },
@@ -392,7 +404,19 @@ private fun LauncherRoot(
             apps = apps,
             totalScreenTimeLabel = screenTimeLabel ?: "0m",
             topUsage = topUsage,
+            quietDayStreak = quietDayStreak,
             formatDuration = { app.appRepository.formatDuration(it) },
+            onStartDumbPhone = { mins ->
+                app.store.update {
+                    it.copy(dumbPhoneUntilEpochMs = System.currentTimeMillis() + mins * 60_000L)
+                }
+            },
+            onStopDumbPhone = {
+                app.store.update { it.copy(dumbPhoneUntilEpochMs = 0L) }
+            },
+            onUpdateEssentials = { essentials ->
+                app.store.update { it.copy(dumbPhoneEssentialPackages = essentials) }
+            },
             onStartPomodoro = { mins, pkgs ->
                 app.store.update {
                     it.copy(
@@ -523,6 +547,18 @@ private fun LauncherRoot(
                         cfg.favoriteKeys - target.key
                     } else {
                         cfg.favoriteKeys + target.key
+                    }
+                    cfg.copy(favoriteKeys = list)
+                }
+            },
+            onMoveFavorite = { delta ->
+                app.store.update { cfg ->
+                    val list = cfg.favoriteKeys.toMutableList()
+                    val idx = list.indexOf(target.key)
+                    val next = idx + delta
+                    if (idx in list.indices && next in list.indices) {
+                        val item = list.removeAt(idx)
+                        list.add(next, item)
                     }
                     cfg.copy(favoriteKeys = list)
                 }

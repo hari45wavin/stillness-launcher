@@ -74,6 +74,7 @@ import kotlinx.coroutines.launch
 fun AppDrawerSheet(
     config: LauncherConfig,
     apps: List<AppEntry>,
+    recentAppKeys: List<String> = emptyList(),
     onLaunchApp: (AppEntry) -> Unit,
     onClose: () -> Unit,
     onAppLongPress: (AppEntry) -> Unit,
@@ -105,16 +106,30 @@ fun AppDrawerSheet(
         } else {
             apps.filterNot { it.key in config.hiddenKeys }
         }
-        val filtered = if (query.isBlank()) {
-            base
+        if (query.isBlank()) {
+            base.sortedBy { it.displayLabel(config.renamedApps).lowercase() }
         } else {
             base.filter {
-                fuzzyMatches(it.displayLabel(config.renamedApps), query) ||
+                com.personal.minimalistlauncher.data.SearchUtils.matchesApp(
+                    it.displayLabel(config.renamedApps),
+                    query,
+                ) ||
                     it.originalLabel.contains(query, ignoreCase = true) ||
                     it.packageName.contains(query, ignoreCase = true)
-            }
+            }.sortedWith(
+                compareBy<AppEntry> {
+                    com.personal.minimalistlauncher.data.SearchUtils.matchScore(
+                        it.displayLabel(config.renamedApps),
+                        query,
+                    )
+                }.thenBy { it.displayLabel(config.renamedApps).lowercase() }
+            )
         }
-        filtered.sortedBy { it.displayLabel(config.renamedApps).lowercase() }
+    }
+
+    val recentApps = remember(recentAppKeys, apps, config.hiddenKeys) {
+        val byKey = apps.associateBy { it.key }
+        recentAppKeys.mapNotNull { byKey[it] }.filterNot { it.key in config.hiddenKeys }.take(4)
     }
 
     // Auto-launch when search narrows to a single match
@@ -144,7 +159,7 @@ fun AppDrawerSheet(
                 .fillMaxSize()
                 .padding(horizontal = 24.dp),
         ) {
-            // Top Header
+            // Top Header (double-tap "All Apps" to toggle Hidden Vault quietly)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -156,14 +171,20 @@ fun AppDrawerSheet(
                     text = if (showHiddenOnly) "Hidden Apps" else "All Apps",
                     style = MaterialTheme.typography.titleLarge,
                     color = p.textPrimary,
+                    modifier = Modifier.combinedClickable(
+                        onClick = {},
+                        onDoubleClick = { showHiddenOnly = !showHiddenOnly },
+                    ),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(
-                        text = if (showHiddenOnly) "Show All" else "Hidden (${config.hiddenKeys.size})",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = p.textMuted,
-                        modifier = Modifier.clickable { showHiddenOnly = !showHiddenOnly },
-                    )
+                    if (showHiddenOnly || !config.hideHiddenCount) {
+                        Text(
+                            text = if (showHiddenOnly) "Show All" else "Hidden (${config.hiddenKeys.size})",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = p.textMuted,
+                            modifier = Modifier.clickable { showHiddenOnly = !showHiddenOnly },
+                        )
+                    }
                     Text(
                         text = "Close",
                         style = MaterialTheme.typography.labelLarge,
@@ -201,6 +222,32 @@ fun AppDrawerSheet(
                 )
             }
             SubtleDivider()
+
+            // Quiet recent apps shortcut strip (only when searching is idle & not in hidden vault)
+            if (config.showRecentAppsInDrawer && !showHiddenOnly && query.isEmpty() && recentApps.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    recentApps.forEach { recent ->
+                        Text(
+                            text = recent.displayLabel(config.renamedApps),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = p.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .clickable { onLaunchApp(recent) }
+                                .padding(vertical = 4.dp),
+                        )
+                    }
+                }
+                SubtleDivider()
+            }
 
             Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 LazyColumn(
@@ -303,6 +350,7 @@ fun AppActionDialog(
     onDismiss: () -> Unit,
     onLaunch: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onMoveFavorite: (Int) -> Unit = {},
     onRename: (String) -> Unit,
     onToggleHidden: () -> Unit,
     onAssignFolder: (String) -> Unit,
@@ -470,6 +518,34 @@ fun AppActionDialog(
                     title = if (isFav) "Remove from Home" else "Pin to Home",
                     onClick = { onToggleFavorite(); onDismiss() },
                 )
+                if (isFav && config.favoriteKeys.size > 1) {
+                    val idx = config.favoriteKeys.indexOf(app.key)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (idx > 0) {
+                            Text(
+                                text = "↑ Move up",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = p.textSecondary,
+                                modifier = Modifier
+                                    .clickable { onMoveFavorite(-1); onDismiss() }
+                                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                            )
+                        }
+                        if (idx in 0 until config.favoriteKeys.lastIndex) {
+                            Text(
+                                text = "↓ Move down",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = p.textSecondary,
+                                modifier = Modifier
+                                    .clickable { onMoveFavorite(1); onDismiss() }
+                                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                            )
+                        }
+                    }
+                }
                 MinimalRow(title = "Rename", onClick = { showRenameDialog = true })
                 MinimalRow(title = "Add / Remove Folder", onClick = { showFolderDialog = true })
                 MinimalRow(
@@ -670,17 +746,4 @@ fun SlideToBlockDialog(
             }
         },
     )
-}
-
-private fun fuzzyMatches(target: String, query: String): Boolean {
-    if (target.contains(query, ignoreCase = true)) return true
-    var ti = 0
-    var qi = 0
-    val t = target.lowercase()
-    val q = query.lowercase()
-    while (ti < t.length && qi < q.length) {
-        if (t[ti] == q[qi]) qi++
-        ti++
-    }
-    return qi == q.length
 }
