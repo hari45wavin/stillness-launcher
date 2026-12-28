@@ -51,28 +51,34 @@ Zero ads · Zero subscriptions · Zero tracking · Zero external servers
 ## Features
 
 ### Minimalist Home Screen
-- **Centered circular clock & battery-arc ring** (toggleable in Settings)
-- **Minimal monochrome corner icons**: Focus (upper-left), Settings (upper-right), Phone (bottom-left), Camera (bottom-right)
-- **Pure text favorites & expandable folders** with identical typography on Home and the App Drawer
-- **Natural gestures**: swipe up anywhere to open the App Drawer (`NestedScrollConnection`), swipe down for the notification shade, swipe left for **Focus & Detox**, swipe right for **Notification Filter**, double-tap Home to lock the screen
-- **5 Themes & Live Typography**: OLED Black, Charcoal, Warm Paper (light mode with dark status/nav bar icons), Soft Slate, High Contrast · Sans Serif / Serif / Monospace · 4 font sizes · Left / Center / Right alignment
+- **Centered circular clock ring**: selectable **Battery %**, **Day Progress** (`07:00–23:00`), or live **Pomodoro Focus countdown arc**, with a quiet status dot (Focus / Dumb Phone / Schedule / Filtered Inbox)
+- **Minimal monochrome corner icons**: Focus (upper-left), Settings (upper-right), classic Phone handset (bottom-left), Camera (bottom-right)
+- **Tap the clock** to open the system Clock app; **double-tap Home** to lock (Device Admin — UPI/bank safe!)
+- **Pure text favorites & expandable folders** with identical typography on Home and the App Drawer, plus Move Up / Move Down reordering
+- **Natural gestures**: swipe to the right-side page or swipe up for **All Apps**, swipe down for the notification shade, swipe left for **Notification Filter** — smooth GPU `graphicsLayer` parallax + crisp micro-haptics
+- **5 Themes, Auto Day/Night & Live Typography**: OLED Black, Charcoal, Warm Paper (light mode with dark status/nav bar icons), Soft Slate, High Contrast · optional sunrise/sunset auto-switch · Sans Serif / Serif / Monospace · 4 font sizes · Left / Center / Right alignment
 
 ### App Drawer & Organization
 - Instant **A–Z text-only app list** powered by `LauncherApps` with automatic **Work Profile** support (`[W]` badge)
-- **Fuzzy search** with auto-open keyboard and optional auto-launch on single match
+- **Initials & fuzzy search** (`wa` → `WhatsApp`, `at` → `Attendance Tracker`) with auto-open keyboard and optional auto-launch on single match
+- **Quiet recent apps strip** at the top of the drawer (toggleable)
 - **A–Z fast-scroll index** on the right edge
-- **App renaming**, **Hidden Apps vault**, **custom folders**, and **pin/unpin favorites**
-- Long-press action menu: Open, Pin/Unpin, Rename, Folder, Hide/Unhide, Mindful Rules, Block Now, App Info, Uninstall
+- **App renaming**, **Hidden Apps vault** (double-tap `"All Apps"` header — public count hidden by default), **custom folders**, and **pin/unpin/reorder favorites**
+- Long-press action menu: Open, Pin/Unpin, Move Up/Down, Rename, Folder, Hide/Unhide, Mindful Rules, Block Now, App Info, Uninstall
 
 ### Digital Detox & Focus Tools
-- **Mindful Launch Delay**: breathing countdown ring that transitions into a **pre-launch time commitment picker** (`1 min` / `5 min` / `10 min` / `15 min` / `CLOSE`)
+- **Mindful Launch Delay**: breathing countdown ring showing **`Opened N× today`** → **pre-launch time commitment picker** (`1 min` / `5 min` / `10 min` / `15 min` / `CLOSE`)
 - **In-App Time Reminders & Daily Limits**: prompts when your chosen time or daily limit runs out, with **`TAKE ME OUT`** and **`1 min` / `5 min` / `15 min`** extend options
+- **One-Tap Dumb Phone Mode**: `2h` / `8h` / `12h` essential-apps-only lockdown (also available as a **Quick Settings Tile**)
+- **Quiet-Day Streak**: tracks consecutive days under your configurable daily screen-time goal
 - **Tactile App Blocker (`Slide to block`)**: dotted duration slider (`15m` → `30d` digital detox) with haptic drag confirmation and optional strict unlock phrase
 - **Blocking Schedules**: recurring schedules (e.g. Deep Work, Wind Down) with overnight wrap and optional website blocking
-- **Pomodoro Focus Sessions**: quick `25m`, `45m`, `60m`, `90m` focus timers that block chosen apps
-- **Exact Screen-Time Dashboard**: computed via `UsageEvents` since midnight (avoids `INTERVAL_DAILY` rolling-bucket overcounting)
+- **Pomodoro Focus Sessions**: quick `25m`, `45m`, `60m`, `90m` focus timers with a live countdown arc around the Home clock
+- **Quick Settings Tiles**: pull down the shade anywhere to toggle **Grayscale** or **Dumb Phone Mode**
+- **Exact Screen-Time Dashboard**: single cached `UsageEvents` pass on `Dispatchers.IO` since midnight (avoids `INTERVAL_DAILY` rolling-bucket overcounting)
 
 ### System Integrations
+- **UPI- and Banking-Safe Focus Guard (`UsageStatsManager`)**: runs outside-launcher blocking, launch delays, session reminders, daily limits & per-app grayscale **without enabling `AccessibilityService`** (so PhonePe, GPay, Paytm, BHIM, and banking apps stay unblocked)
 - **Notification Filter & Quiet Inbox** (`NotificationListenerService`): silences distracting apps out of your status bar while letting urgent keywords (OTP, code, call, emergency) through
 - **Monochrome / Grayscale Mode** (`WRITE_SECURE_SETTINGS`): global toggle and per-app automatic grayscale when entering distracting apps
 - **Website Blocker** (`VpnService` + Accessibility URL guard — two complementary layers covering *different* gaps):
