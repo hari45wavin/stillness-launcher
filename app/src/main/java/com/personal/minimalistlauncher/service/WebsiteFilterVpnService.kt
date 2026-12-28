@@ -133,7 +133,8 @@ class WebsiteFilterVpnService : VpnService() {
 
         val domain = parseQueryDomain(dnsQuery)?.lowercase().orEmpty()
         val config = MinimalistApp.instance.store.config.value
-        val shouldBlock = config.shouldBlockWebsites() && isDomainBlocked(domain, config.blockedDomains)
+        val shouldBlock = config.shouldBlockWebsites() &&
+            com.personal.minimalistlauncher.data.DomainUtils.isDomainBlocked(domain, config.blockedDomains)
 
         val dnsResponse = if (shouldBlock) {
             buildNxDomainResponse(dnsQuery)
@@ -144,15 +145,6 @@ class WebsiteFilterVpnService : VpnService() {
         val responseIpPacket = buildUdpIpResponse(packet, ipHeaderLen, dnsResponse)
         synchronized(output) {
             runCatching { output.write(responseIpPacket) }
-        }
-    }
-
-    private fun isDomainBlocked(domain: String, blocked: Set<String>): Boolean {
-        if (domain.isBlank()) return false
-        return blocked.any { raw ->
-            val rule = raw.trim().lowercase().removePrefix("http://").removePrefix("https://")
-                .removePrefix("www.").substringBefore("/")
-            rule.isNotBlank() && (domain == rule || domain.endsWith(".$rule"))
         }
     }
 
